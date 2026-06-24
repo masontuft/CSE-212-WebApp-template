@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block title %}CSE 212 Grading{% endblock %}
+
+{% block topbar_controls %}
+<label>Section
+  <select id="roster"></select>
+</label>
+<label>Week
+  <select id="week"></select>
+</label>
+<button id="refresh" class="btn" title="Re-scan the grading folder">Refresh</button>
+{% endblock %}
+
+{% block main %}
+    <section id="banner" class="banner hidden"></section>
+
+    <section class="cards" id="cards">
+      <div class="card"><div class="card-label">Students</div><div class="card-value" id="c-students">—</div></div>
+      <div class="card"><div class="card-label">Submitted</div><div class="card-value" id="c-submitted">—</div></div>
+      <div class="card"><div class="card-label">Compiled</div><div class="card-value" id="c-compiled">—</div></div>
+      <div class="card"><div class="card-label">Graded</div><div class="card-value" id="c-graded">—</div></div>
+    </section>
+
+    <section class="toolbar">
+      <button class="btn" id="view-csv" disabled>View class report</button>
+      <button class="btn" id="view-md" disabled>View evaluation notes</button>
+      <span id="rubric-tag" class="rubric-tag"></span>
+      <span class="toolbar-spacer"></span>
+      <span class="actions" id="actions">
+        <button class="btn" id="act-sync" title="Clone missing repos and update existing ones to the latest push">⟳ Sync</button>
+        <button class="btn btn-primary" id="act-build" title="Build &amp; test every submission">Build &amp; test</button>
+        <label class="force-toggle" title="Re-run from scratch — deletes existing run.out / test.out first">
+          <input type="checkbox" id="act-force" /> force
+        </label>
+      </span>
+    </section>
+
+    <section id="console" class="console hidden">
+      <div class="console-head">
+        <span class="run-pill" id="console-status">running</span>
+        <span class="console-title" id="console-title">Job</span>
+        <span class="console-elapsed muted" id="console-elapsed"></span>
+        <span class="console-spacer"></span>
+        <button class="btn" id="console-stop">Stop</button>
+        <button class="btn" id="console-close" disabled>Close</button>
+      </div>
+      <pre class="console-log" id="console-log"></pre>
+    </section>
+
+    <section id="legend" class="legend hidden">
+      <span class="legend-item"><span class="cc auto-pass">✓</span> tests pass (auto)</span>
+      <span class="legend-item"><span class="cc auto-partial">◐</span> some pass</span>
+      <span class="legend-item"><span class="cc auto-fail">✗</span> none pass</span>
+      <span class="legend-item"><span class="cc needs-judgment">●</span> runs — judge tier</span>
+      <span class="legend-item"><span class="cc needs-grading">✎</span> needs grading</span>
+      <span class="legend-item"><span class="cc no-evidence">·</span> no evidence</span>
+      <span class="legend-item"><span class="cc graded">12</span> graded score</span>
+      <span class="legend-item"><span class="cc flagged legend-flag">⚠</span> grade disagrees with evidence</span>
+    </section>
+
+    <section class="table-wrap">
+      <table id="roster-table">
+        <thead id="roster-head"></thead>
+        <tbody id="roster-body">
+          <tr><td class="empty">Loading…</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="detail" class="report hidden">
+      <div class="report-head">
+        <h2 id="detail-title"></h2>
+        <button class="btn" id="detail-close">Close</button>
+      </div>
+      <div id="detail-body"></div>
+    </section>
+
+    <section id="report" class="report hidden">
+      <div class="report-head">
+        <h2 id="report-title"></h2>
+        <button class="btn" id="report-close">Close</button>
+      </div>
+      <div id="report-body" class="md"></div>
+    </section>
+{% endblock %}
+
+{% block page_script %}
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+{% endblock %}

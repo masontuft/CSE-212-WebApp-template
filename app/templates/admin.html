@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}Admin · CSE 212 Grading{% endblock %}
+
+{% block main %}
+    <section class="report" id="admin-card">
+      <div class="report-head"><h2>Rosters &amp; semester</h2></div>
+      <div id="admin-body"></div>
+    </section>
+
+    <section class="report" id="storage-card">
+      <div class="report-head">
+        <h2>Storage cleanup</h2>
+        <button class="btn" id="storage-scan">Scan storage</button>
+      </div>
+      <div id="storage-msg" class="hint"></div>
+      <div id="storage-body"><p class="hint">Scan to see <code>grading/</code> disk usage by semester.</p></div>
+    </section>
+
+    <section id="roster-report" class="report hidden">
+      <div class="report-head">
+        <h2 id="roster-report-title"></h2>
+        <button class="btn" id="roster-report-close">Close</button>
+      </div>
+      <div id="roster-report-body"></div>
+    </section>
+{% endblock %}
+
+{% block page_script %}
+  <script src="{{ url_for('static', filename='admin.js') }}"></script>
+{% endblock %}

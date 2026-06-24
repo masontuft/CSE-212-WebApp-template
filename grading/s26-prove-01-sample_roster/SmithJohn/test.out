@@ -1,0 +1,5 @@
+✅  Passed TestMultiplesOf1 [10 ms]
+✅  Passed TestMultiplesOf2 [3 ms]
+❌  Failed TestRotateRight1 [6 ms]
+✅  Passed TestRotateRight2 [4 ms]
+Total commits: 2

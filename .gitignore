@@ -1,0 +1,18 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# App runtime
+app/.runtmp/
+*.bak
+
+# .NET build artifacts (from student clones)
+bin/
+obj/
+.idea/
+.DS_Store
+
+# Student submission clones + generated reports land here. NEVER commit real student data.
+# The synthetic demo fixture (grading/s26-prove-01-sample_roster) is force-added on purpose.
+grading/

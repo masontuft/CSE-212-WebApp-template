@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}CSE 212 Grading{% endblock %}</title>
+  <script>
+    // Set the theme before first paint to avoid a flash (manual override, else OS).
+    (function () {
+      try {
+        var t = localStorage.getItem("cse212-theme") ||
+          (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="title">
+      <span class="dot"></span>
+      <h1>CSE 212 Grading <span class="muted">· Spring 2026</span></h1>
+    </div>
+    <nav class="nav">
+      <a href="/" class="{{ 'active' if active_page == 'dashboard' else '' }}">Dashboard</a>
+      <a href="/admin" class="{{ 'active' if active_page == 'admin' else '' }}">Admin</a>
+    </nav>
+    <div class="pickers">
+      {% block topbar_controls %}{% endblock %}
+      <button id="theme-toggle" class="btn btn-icon" title="Toggle light/dark" aria-label="Toggle light/dark">🌙</button>
+    </div>
+  </header>
+
+  <main>
+    {% block main %}{% endblock %}
+  </main>
+
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
+  {% block page_script %}{% endblock %}
+</body>
+</html>

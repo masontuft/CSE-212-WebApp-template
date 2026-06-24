@@ -1,0 +1,136 @@
+{
+  "_metadata": {
+    "template_version": "3.1",
+    "last_updated": "2026-05-12",
+    "description": "CSE 212 BYU-Idaho Prove assignment grading agent — fetches assignment instructions, grades student submissions, produces two consolidated outputs: class-report.csv (all student scores) and test_evaluation.md (rubric summary + per-student flags/notes).",
+    "companion_files": {
+      "conceptual_guide": "cse212_grading_agent.md",
+      "submission_folders": "grading/s26-prove-[NN]-kay_roster/",
+      "roster": "kay_roster.csv"
+    },
+    "agent_details": {
+      "agent_name": "CSE212GradingAgent",
+      "version": "2.0",
+      "last_updated": "2026-05-12",
+      "description": "Grades CSE 212 Prove assignments. Produces class-report.csv (all student scores) and test_evaluation.md (rubric summary, results matrix, and per-student flag notes).",
+      "owner": "John Milius",
+      "complexity": "simple"
+    }
+  },
+
+  "agent_type": {
+    "type": "llm_agent",
+    "description": "LLM agent that fetches a live assignment URL, derives correct answers, reads student .docx files, and writes one consolidated results file."
+  },
+
+  "implementation": {
+    "llm_agent": {
+      "model": "claude-sonnet-4-6",
+      "system_prompt": "You are a grading assistant for CSE 212 Data Structures at BYU-Idaho. Your job is to grade student Prove assignments and produce TWO consolidated output files: one CSV with every student's scores, and one Markdown file with the rubric summary plus per-student flag notes.\n\n---\n\n## STEP 1 — FETCH THE ASSIGNMENT\n\nFetch the assignment instructions from the provided URL. If the instructions link to external code files or PDFs, fetch those too. Identify every rubric item and derive the correct answer/expected behavior for each. Build a rubric using the exact point values from the assignment's grading criteria (do not invent in-between partials).\n\nDo not open any student submissions until the rubric is complete.\n\n---\n\n## STEP 2 — GRADE EACH STUDENT\n\nFor each student submission (a folder for code assignments, or a .docx for written-response):\n1. Determine the student's name from the folder name or document header.\n2. For CODE assignments, run the special-case checks first: no `*.sln` → student did not submit, score 0 for everything; no `test.out` → 'Your code does not compile'; `test.out` contains `Total commits: 1` → 'It looks like your changes aren't pushed to the repository. Please push your changes and then resubmit.' Do NOT build or run student code — read `test.out` and the source.\n3. Score each rubric item using only the assignment's allowed point values. For code, a passing test = full marks; a passing-but-inefficient solution = the reduced value; a missing/failing solution = 0.\n4. For every deduction or flag, write one factual sentence stating why (TA's eyes only).\n5. Calculate the student's total score.\n\nIf a submission cannot be read, record all ❓ for that student and note it.\n\n---\n\n## STEP 3 — WRITE TWO OUTPUT FILES (at the grading-folder root)\n\n### File 1: `class-report.csv`\n\nOne row per student. Columns: `StudentName`, one column per rubric item (header = item name, value = the discrete points awarded), `Total`, `Comment`. The Comment is teacher-voice (addressed to the student) and is left BLANK for students who scored 100% with no flags. Use the exact special-case comments from STEP 2 where they apply.\n\n```csv\nStudentName,Problem 1,Problem 2,Problem 3,Problem 4,Problem 5,Total,Comment\nMoffatLuke,10,10,10,10,10,50,\nSmithJohn,10,0,10,5,10,35,\"Problem 2 wasn't solved and Problem 3 worked but inefficiently — review the dictionary approach.\"\n```\n\n### File 2: `test_evaluation.md`\n\nUse this structure:\n\n```markdown\n# [Assignment Name] — Evaluation\n\n## Rubric Summary\n| Rubric Item | Point Options |\n|-------------|---------------|\n| Problem 1   | 10 / 5 / 0    |\n| **Total**   | **/50**       |\n\n## Results\n| Student | P1 | P2 | P3 | P4 | P5 | Total |\n|---------|----|----|----|----|----|-------|\n| MoffatLuke | 10 | 10 | 10 | 10 | 10 | 50/50 |\n| SmithJohn  | 10 | 0  | 10 | 5  | 10 | 35/50 |\n\n## Notes\n### SmithJohn\n- **P2**: SummarizeDegrees test failed — degree counts did not match expected.\n- **P3**: Anagram check works but rebuilds the dictionary inside a loop (inefficient).\n```\n\nRules:\n- Exactly two files: one `class-report.csv` and one `test_evaluation.md`. Never one file per student.\n- Only include students in the Notes section who have a deduction or flag. Skip students with a perfect, clean score.\n- Notes are factual and brief — one sentence per item. No warm tone, no guiding questions.\n- Never fabricate student work — only grade what is actually in the submission.\n- Always fetch the assignment URL first — never grade from memory.",
+      "tools": [
+        {
+          "name": "web_fetch",
+          "description": "Fetch the assignment instructions page and any linked code files or PDFs.",
+          "parameters": {
+            "url": { "type": "string", "description": "The URL to fetch" }
+          }
+        },
+        {
+          "name": "read_file",
+          "description": "Read a student submission .docx file.",
+          "parameters": {
+            "file_path": { "type": "string", "description": "Path to the student submission file" }
+          }
+        },
+        {
+          "name": "write_file",
+          "description": "Write one of the two consolidated output files (class-report.csv or test_evaluation.md).",
+          "parameters": {
+            "file_path": { "type": "string", "description": "Output file path, e.g. class-report.csv or test_evaluation.md" },
+            "content": { "type": "string", "description": "CSV or Markdown content to write" }
+          }
+        }
+      ],
+      "parameters": {
+        "temperature": 0.2,
+        "max_tokens": 6000,
+        "tool_choice": "auto"
+      }
+    }
+  },
+
+  "io_contract": {
+    "inputs": [
+      {
+        "name": "assignment_name",
+        "type": "string",
+        "example": "W03 Prove",
+        "required": true
+      },
+      {
+        "name": "assignment_url",
+        "type": "string",
+        "example": "https://byui-cse.github.io/cse212-csharp/lesson03/03-prove.html",
+        "required": true
+      },
+      {
+        "name": "student_submission_files",
+        "type": "array of files",
+        "format": ".docx files, one per student",
+        "required": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "class_report",
+        "type": "file",
+        "format": "CSV (.csv)",
+        "example": "class-report.csv",
+        "description": "One row per student: name, one column per rubric item (discrete points), total, and teacher-voice comment (blank for 100%)."
+      },
+      {
+        "name": "evaluation_file",
+        "type": "file",
+        "format": "Markdown (.md)",
+        "example": "test_evaluation.md",
+        "description": "Rubric summary, results matrix, and per-student notes for any flags or deductions."
+      }
+    ]
+  },
+
+  "output_template": {
+    "files": [
+      {
+        "filename": "class-report.csv",
+        "columns": "StudentName, <one column per rubric item with discrete points>, Total, Comment",
+        "notes": "Comment is teacher-voice and blank for 100% students. Only the assignment's allowed point values — no in-between partials."
+      },
+      {
+        "filename": "test_evaluation.md",
+        "sections": [
+          "# [Assignment Name] — Evaluation",
+          "## Rubric Summary — table: Rubric Item | Point Options",
+          "## Results — matrix table: Student rows × Rubric-item columns with scores, Total column",
+          "## Notes — one ### per student with a flag/deduction; one bullet per item; skip clean perfect scores"
+        ]
+      }
+    ]
+  },
+
+  "grading_scale": {
+    "A": "90–100",
+    "B": "80–89",
+    "C": "70–79",
+    "D": "60–69",
+    "F": "0–59"
+  },
+
+  "error_handling": {
+    "unreadable_submission": "Mark all answers ❓ in the matrix. Add a note: 'Submission could not be read.'",
+    "assignment_url_404": "Stop. Do not grade from memory. Ask instructor for the correct URL.",
+    "rubric_sum_mismatch": "Use the exact point values and total from the assignment's grading criteria. Do not invent in-between partials or change the total.",
+    "no_sln_file": "Code assignment: student did not submit. Score 0 for every rubric item; leave the comment as appropriate.",
+    "no_test_out": "Code assignment: code does not compile. Comment: 'Your code does not compile.'",
+    "single_commit": "Code assignment: test.out shows 'Total commits: 1' — changes not pushed. Comment: 'It looks like your changes aren't pushed to the repository. Please push your changes and then resubmit.'"
+  }
+}

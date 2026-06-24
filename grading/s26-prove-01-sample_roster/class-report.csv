@@ -1,0 +1,3 @@
+Student,Question 1,MultiplesOf,Rotate Right,Total,Comment
+DoeJane,15,10,15,40,
+SmithJohn,10,10,5,25,Rotate Right is partially solved — the wrap-around case is off by one. See notes.

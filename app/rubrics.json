@@ -1,0 +1,221 @@
+{
+  "_schema": {
+    "version": 2,
+    "description": "Per-week Prove rubrics for CSE 212, enriched from the live lesson pages (https://byui-cse.github.io/cse212-csharp/lesson{NN}/prove) and real test.out names. Drives dynamic rubric columns and auto-status in the dashboard.",
+    "criterionTypes": {
+      "test": "Auto-scorable from test.out via the criterion's `tests` patterns (all pass -> full, some -> partial, none -> 0).",
+      "quality": "Test-backed pass/fail, but the partial tier (inefficient / viable strategy) needs human or agent judgment.",
+      "written": "Written or verbal response (interview videos, quiz answers, code descriptions) - not derivable from tests.",
+      "manual": "Human-judged and not test-backed (documentation present in code, test cases authored, plan with picture)."
+    },
+    "verificationStyles": {
+      "nunit": "Student project has NUnit tests; testAll.sh produces test.out with PASS/FAIL lines per test method.",
+      "console": "Output-verified; runAll.sh produces run.out and the TA compares console output to expected values printed in the tester. No per-test PASS/FAIL.",
+      "written": "Pure written-response assignment (no code run); graded from the response document."
+    },
+    "fields": {
+      "id": "Stable join key; should match the class-report.csv column header for this criterion.",
+      "label": "Human-readable column / chip label shown in the UI.",
+      "type": "One of criterionTypes above.",
+      "points": "Allowed discrete scores, highest first. No in-between partials.",
+      "ratings": "Point value -> the rubric description for that tier (tooltips + agent guidance).",
+      "file": "Primary source file the student edits for this criterion (when applicable).",
+      "target": "Class/function/method the criterion concerns.",
+      "tests": "test.out test-name prefixes that prove this criterion (nunit weeks). null = not test-backed.",
+      "consoleSection": "For console weeks: the header printed by the tester for this problem."
+    },
+    "notes": "Proves W11-W14 are the final project (handled separately). W01-W03 use .docx response docs; W05 uses .md (see docx-to-md migration goal)."
+  },
+  "weeks": {
+    "01": {
+      "label": "W01 Prove",
+      "title": "W01 Prove: Individual Assignment",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson01/prove",
+      "verification": "nunit",
+      "responseDoc": "01-prove_response.docx",
+      "total": 40,
+      "criteria": [
+        { "id": "Q1", "label": "Question 1 - Plan with picture", "type": "manual", "points": [15, 10, 0],
+          "file": "01-prove_response.docx", "target": "RotateListRight plan + visual diagram", "tests": null,
+          "ratings": { "15": "Detailed plan relating to the problem with picture", "10": "Plan missing details or missing picture", "0": "Both plan and picture not provided" } },
+        { "id": "MultiplesOf", "label": "MultiplesOf", "type": "test", "points": [10, 5, 0],
+          "file": "Lists.cs", "target": "MultiplesOf", "tests": ["TestMultiples"],
+          "ratings": { "10": "Problem solved successfully", "5": "Problem solved partially", "0": "Problem not solved" } },
+        { "id": "RotateRight", "label": "Rotate Right", "type": "quality", "points": [15, 10, 5, 0],
+          "file": "Lists.cs", "target": "RotateListRight", "tests": ["TestRotateRight"],
+          "ratings": { "15": "Problem solved successfully", "10": "Solved partially showing a viable strategy", "5": "Solved partially but missing a viable strategy", "0": "Problem not solved" } }
+      ]
+    },
+    "02": {
+      "label": "W02 Prove",
+      "title": "W02 Prove: Individual Assignment",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson02/prove",
+      "verification": "written",
+      "responseDoc": "02-prove_response.docx",
+      "total": 40,
+      "criteria": [
+        { "id": "Q1", "label": "Question 1", "type": "written", "points": [2, 0], "file": "Sorting.cs", "target": "Big O of SortArray", "tests": null, "ratings": { "2": "Correct Answer", "0": "Incorrect Answer" } },
+        { "id": "Q2", "label": "Question 2", "type": "written", "points": [2, 0], "file": "StandardDeviation.cs", "target": "Big O of three implementations", "tests": null, "ratings": { "2": "Correct Answer", "0": "Incorrect Answer" } },
+        { "id": "Q3", "label": "Question 3", "type": "written", "points": [2, 0], "target": "Order growth rates best-to-worst", "tests": null, "ratings": { "2": "Correct Answer", "0": "Incorrect Answer" } },
+        { "id": "Q4", "label": "Question 4", "type": "written", "points": [2, 0], "file": "Search.cs", "target": "SearchSorted1 / SearchSorted2 analysis", "tests": null, "ratings": { "2": "Correct Answer", "0": "Incorrect Answer" } },
+        { "id": "Q5", "label": "Question 5", "type": "written", "points": [10, 8, 6, 4, 0], "tests": null,
+          "ratings": { "10": "Correct Answer", "8": "One Incorrect", "6": "Two Incorrect", "4": "Three Incorrect", "0": "Three or More Incorrect" } },
+        { "id": "Q6", "label": "Question 6", "type": "written", "points": [5, 0], "tests": null, "ratings": { "5": "Correct Answer", "0": "Incorrect Answer" } },
+        { "id": "Q7", "label": "Question 7", "type": "written", "points": [5, 0], "tests": null, "ratings": { "5": "Correct Answer", "0": "Incorrect Answer" } },
+        { "id": "Q8", "label": "Question 8", "type": "written", "points": [2, 0], "tests": null, "ratings": { "2": "Correct Answer", "0": "Incorrect Answer" } },
+        { "id": "Q9", "label": "Question 9", "type": "written", "points": [5, 3, 0], "tests": null, "ratings": { "5": "Correct Answer", "3": "Partial Credit Answer Given", "0": "Incorrect Answer" } },
+        { "id": "Q10", "label": "Question 10", "type": "written", "points": [5, 3, 0], "tests": null, "ratings": { "5": "Correct Answer", "3": "Partial Credit Answer Given", "0": "Incorrect Answer" } }
+      ]
+    },
+    "03": {
+      "label": "W03 Prove",
+      "title": "W03 Prove: Individual Assignment",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson03/prove",
+      "verification": "written",
+      "responseDoc": "03-prove_response.docx",
+      "total": 40,
+      "criteria": [
+        { "id": "Q1", "label": "Question 1 - Mystery Stack 1", "type": "written", "points": [6, 3, 0], "file": "mystery-stack-1.pdf", "tests": null,
+          "ratings": { "6": "Correctly describe what Mystery Stack 1 does and how the stack is used", "3": "Description of what code does is correct but stack description is incorrect", "0": "Incorrect Answer" } },
+        { "id": "Q2", "label": "Question 2", "type": "written", "points": [6, 4, 2, 0], "target": "Output for racecar / stressed / a nut for a jar of tuna", "tests": null,
+          "ratings": { "6": "All three correct", "4": "Two correct", "2": "One Correct", "0": "None Correct" } },
+        { "id": "Q3", "label": "Question 3 - Mystery Stack 2", "type": "written", "points": [10, 5, 0], "file": "mystery-stack-2.pdf", "tests": null,
+          "ratings": { "10": "Correctly describe what Mystery Stack 2 does and how the stack is used", "5": "Description of what code does is correct but stack description is incorrect", "0": "Incorrect Answer" } },
+        { "id": "Q4", "label": "Question 4", "type": "written", "points": [18, 15, 12, 9, 6, 3, 0], "target": "Two evaluations + four error-case inputs", "tests": null,
+          "ratings": { "18": "All six answers are correct", "15": "Five answers are correct", "12": "Four answers are correct", "9": "Three answers are correct", "6": "Two answers are correct", "3": "One answer is correct", "0": "Incorrect Answer" } }
+      ]
+    },
+    "04": {
+      "label": "W04 Prove",
+      "title": "W04 Prove: Individual Assignment",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson04/prove",
+      "verification": "nunit",
+      "responseDoc": null,
+      "total": 40,
+      "criteria": [
+        { "id": "TakingTurns_TestResults", "label": "TakingTurns.cs - Test Results", "type": "manual", "points": [5, 0], "file": "TakingTurnsTests.cs", "tests": null,
+          "ratings": { "5": "Test Results documented in code", "0": "Test Results not documented in code" } },
+        { "id": "TakingTurns_CodeFixed", "label": "TakingTurns.cs - Code Fixed", "type": "quality", "points": [10, 5, 0], "file": "TakingTurns.cs", "target": "TakingTurnsQueue", "tests": ["TestTakingTurns"],
+          "ratings": { "10": "Code completely fixed", "5": "Code partially fixed", "0": "Code not fixed" } },
+        { "id": "Priority_TestCases", "label": "Priority.cs - Test Cases", "type": "manual", "points": [10, 5, 0], "file": "PriorityTests.cs", "target": "Student-authored test cases", "tests": null,
+          "ratings": { "10": "Sufficient test cases created and documented in the code", "5": "Some test cases created and documented but insufficient", "0": "Test cases missing from the code" } },
+        { "id": "Priority_TestResults", "label": "Priority.cs - Test Results", "type": "manual", "points": [5, 0], "file": "PriorityTests.cs", "tests": null,
+          "ratings": { "5": "Test Results documented in the code", "0": "Test Results not documented in code" } },
+        { "id": "Priority_CodeFixed", "label": "Priority.cs - Code Fixed", "type": "quality", "points": [10, 5, 0], "file": "Priority.cs", "target": "PriorityQueue", "tests": ["TestPriority"],
+          "ratings": { "10": "Code completely fixed", "5": "Code partially fixed", "0": "Code not fixed" } }
+      ]
+    },
+    "05": {
+      "label": "W05 Prove",
+      "title": "W05 Prove: Individual Assignment",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson05/prove",
+      "verification": "nunit",
+      "responseDoc": "05-prove-response.md",
+      "total": 40,
+      "criteria": [
+        { "id": "Q1", "label": "Question 1", "type": "written", "points": [5, 3, 0], "file": "05-prove-response.md", "target": "Set Operations verbal explanation", "tests": null,
+          "ratings": { "5": "Response is about 30 seconds long, describes the solution well, and emphasizes how the data structure is used", "3": "Response is too short, lacking detail, or does not discuss data structure", "0": "Response is missing" } },
+        { "id": "Q2", "label": "Question 2", "type": "written", "points": [10, 5, 0], "file": "05-prove-response.md", "target": "Find Pairs verbal explanation", "tests": null,
+          "ratings": { "10": "Response is about 30 seconds long, describes the solution well, and emphasizes how the data structure is used", "5": "Response is too short, lacking detail, or does not discuss data structure", "0": "Response is missing" } },
+        { "id": "SetOperations", "label": "SetOperations.cs", "type": "test", "points": [10, 5, 0], "file": "SetOperations.cs", "target": "Intersection + Union", "tests": ["TestIntersection", "TestUnion"],
+          "ratings": { "10": "Both functions are implemented correctly using sets", "5": "One of the functions implemented correctly using sets", "0": "Functions not attempted using sets" } },
+        { "id": "FindPairs", "label": "FindPairs.cs - DisplayPairs()", "type": "quality", "points": [15, 10, 5, 0], "file": "SetOperations.cs", "target": "FindPairs", "tests": ["TestFindPairs"],
+          "ratings": { "15": "Function implemented correctly using sets", "10": "Function implemented correctly using sets but was inefficient", "5": "Function attempted unsuccessfully with good effort", "0": "Function not attempted with good effort" } }
+      ]
+    },
+    "06": {
+      "label": "W06 Prove",
+      "title": "W06 Prove: Individual Assignment",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson06/prove",
+      "verification": "nunit",
+      "responseDoc": null,
+      "total": 50,
+      "criteria": [
+        { "id": "Problem 1", "label": "Problem 1 - Translator Class", "type": "quality", "points": [10, 5, 0], "target": "Translator.AddWord / Translate", "tests": ["Test1"],
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully using the data structure but inefficiently", "0": "Not Solved" } },
+        { "id": "Problem 2", "label": "Problem 2 - Degree Summary", "type": "quality", "points": [10, 5, 0], "target": "CensusData.SummarizeDegrees", "tests": ["Test2"],
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully using the data structure but inefficiently", "0": "Not Solved" } },
+        { "id": "Problem 3", "label": "Problem 3 - Anagrams", "type": "quality", "points": [10, 5, 0], "target": "Anagrams.IsAnagram", "tests": ["Test3"],
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully using the data structure but inefficiently", "0": "Not Solved" } },
+        { "id": "Problem 4", "label": "Problem 4 - Maze", "type": "quality", "points": [10, 5, 0], "target": "Maze.MoveLeft/Right/Up/Down", "tests": ["Test4"],
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully using the data structure but inefficiently", "0": "Not Solved" } },
+        { "id": "Problem 5", "label": "Problem 5 - Earthquake JSON Data", "type": "quality", "points": [10, 5, 0], "target": "EarthquakesService.EarthquakeDailySummary", "tests": ["Test5"],
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully using the data structure but inefficiently", "0": "Not Solved" } }
+      ]
+    },
+    "07": {
+      "label": "W07 Prove",
+      "title": "W07 Prove: Individual Assignment",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson07/prove",
+      "verification": "nunit",
+      "responseDoc": null,
+      "total": 50,
+      "criteria": [
+        { "id": "Problem 1", "label": "Problem 1 - Add Last", "type": "quality", "points": [10, 5, 0], "target": "LinkedList.AddLast", "tests": ["Test1"],
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully but inefficiently", "0": "Not Solved" } },
+        { "id": "Problem 2", "label": "Problem 2 - Remove Last", "type": "quality", "points": [10, 5, 0], "target": "LinkedList.RemoveLast", "tests": ["Test2"],
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully but inefficiently", "0": "Not Solved" } },
+        { "id": "Problem 3", "label": "Problem 3 - Remove", "type": "quality", "points": [10, 5, 0], "target": "LinkedList.Remove", "tests": ["Test3"],
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully but inefficiently", "0": "Not Solved" } },
+        { "id": "Problem 4", "label": "Problem 4 - Replace", "type": "quality", "points": [10, 5, 0], "target": "LinkedList.Replace", "tests": ["Test4"],
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully but inefficiently", "0": "Not Solved" } },
+        { "id": "Problem 5", "label": "Problem 5 - Reversed Iterator", "type": "quality", "points": [10, 5, 0], "target": "LinkedList.Reverse", "tests": ["Test5"],
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully but inefficiently", "0": "Not Solved" } }
+      ]
+    },
+    "08": {
+      "label": "W08 Prove",
+      "title": "W08 Prove: Individual Assignment",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson08/prove",
+      "verification": "console",
+      "responseDoc": null,
+      "total": 50,
+      "criteria": [
+        { "id": "Problem 1", "label": "Problem 1 - Recursive Squares Sum", "type": "quality", "points": [10, 5, 0], "target": "SumSquares.SumSquaresRecursive", "tests": null, "consoleSection": "PROBLEM 1 TESTS",
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully with recursion but inefficiently", "0": "Not solved" } },
+        { "id": "Problem 2", "label": "Problem 2 - Permutation Choose", "type": "quality", "points": [10, 5, 0], "target": "Mutator.PermutationsChoose", "tests": null, "consoleSection": "PROBLEM 2 TESTS",
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully with recursion but inefficiently", "0": "Not solved" } },
+        { "id": "Problem 3", "label": "Problem 3 - Climbing Stairs", "type": "quality", "points": [10, 5, 0], "file": "StairClimber.cs", "target": "CountWaysToClimb (memoization)", "tests": null, "consoleSection": "PROBLEM 3 TESTS",
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully with recursion but inefficiently", "0": "Not solved" } },
+        { "id": "Problem 4", "label": "Problem 4 - Wildcard Binary Pattern", "type": "quality", "points": [10, 5, 0], "file": "WildcardBinary.cs", "target": "ExpandPattern", "tests": null, "consoleSection": "PROBLEM 4 TESTS",
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully with recursion but inefficiently", "0": "Not solved" } },
+        { "id": "Problem 5", "label": "Problem 5 - Maze", "type": "quality", "points": [10, 5, 0], "file": "Maze.cs", "target": "Solve (recursive)", "tests": null, "consoleSection": "PROBLEM 5 TESTS",
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully with recursion but inefficiently", "0": "Not solved" } }
+      ]
+    },
+    "09": {
+      "label": "W09 Prove",
+      "title": "W09 Prove: Individual Assignment",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson09/prove",
+      "verification": "console",
+      "responseDoc": null,
+      "total": 50,
+      "criteria": [
+        { "id": "Problem 1", "label": "Problem 1 - Insert Unique Values Only", "type": "quality", "points": [10, 5, 0], "file": "BinarySearchTree.cs", "target": "Insert (no duplicates)", "tests": null, "consoleSection": "PROBLEM 1 TESTS",
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully but inefficiently", "0": "Not solved" } },
+        { "id": "Problem 2", "label": "Problem 2 - Contains", "type": "quality", "points": [10, 5, 0], "file": "Node.cs", "target": "Contains (recursive)", "tests": null, "consoleSection": "PROBLEM 2 TESTS",
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully but inefficiently", "0": "Not solved" } },
+        { "id": "Problem 3", "label": "Problem 3 - Traverse Backwards", "type": "quality", "points": [10, 5, 0], "file": "BinarySearchTree.cs", "target": "TraverseBackward / Reversed", "tests": null, "consoleSection": "PROBLEM 3 TESTS",
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully but inefficiently", "0": "Not solved" } },
+        { "id": "Problem 4", "label": "Problem 4 - Tree Height", "type": "quality", "points": [10, 5, 0], "file": "BinarySearchTree.cs", "target": "GetHeight (recursive)", "tests": null, "consoleSection": "PROBLEM 4 TESTS",
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully but inefficiently", "0": "Not solved" } },
+        { "id": "Problem 5", "label": "Problem 5 - Create Tree from Sorted List", "type": "quality", "points": [10, 5, 0], "file": "BinarySearchTree.cs", "target": "InsertMiddle", "tests": null, "consoleSection": "PROBLEM 5 TESTS",
+          "ratings": { "10": "Solved with no issues", "5": "Solved successfully but inefficiently", "0": "Not solved" } }
+      ]
+    },
+    "10": {
+      "label": "W10 Prove",
+      "title": "W10 Prove: Individual Assignment",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson10/prove",
+      "verification": "nunit",
+      "responseDoc": null,
+      "total": 50,
+      "criteria": [
+        { "id": "Priority Queue", "label": "Priority Queue", "type": "quality", "points": [25, 20, 15, 10, 0], "file": "PriorityTests.cs", "target": "PriorityQueue / PriorityItem (heap-based); remove TestPriorityQueueForHeapImplementation", "tests": ["TestPriority"],
+          "ratings": { "25": "Solved with no issues", "20": "Solved but didn't update required tests", "15": "Solved but didn't use a heap properly", "10": "Some attempt made", "0": "No attempt or does not run" } },
+        { "id": "Phone Switch", "label": "Phone Switch", "type": "quality", "points": [25, 20, 15, 10, 0], "file": "PhoneSwitchTests.cs", "target": "Phone switch (heap-based); remove TestPhoneSwitchForHeapImplementation", "tests": ["TestPhoneSwitch"],
+          "ratings": { "25": "Solved with no issues", "20": "Solved but didn't update required tests", "15": "Solved but didn't use a heap properly", "10": "Some attempt made", "0": "No attempt or does not run" } }
+      ]
+    }
+  }
+}

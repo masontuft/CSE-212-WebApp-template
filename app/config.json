@@ -1,0 +1,69 @@
+{
+  "org": "byui-cse-212",
+  "semesterPrefix": "s26",
+  "gradingDir": "grading",
+  "scriptsDir": "scripts",
+  "rostersDir": "rosters",
+  "bashPath": null,
+  "dataRoot": null,
+  "rosters": [
+    {
+      "id": "sample",
+      "label": "Sample Section",
+      "csv": "sample_roster.csv",
+      "slug": "sample_roster"
+    }
+  ],
+  "weeks": [
+    {
+      "week": "01",
+      "label": "W01 Prove",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson01/prove"
+    },
+    {
+      "week": "02",
+      "label": "W02 Prove",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson02/prove"
+    },
+    {
+      "week": "03",
+      "label": "W03 Prove",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson03/prove"
+    },
+    {
+      "week": "04",
+      "label": "W04 Prove",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson04/prove"
+    },
+    {
+      "week": "05",
+      "label": "W05 Prove",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson05/prove"
+    },
+    {
+      "week": "06",
+      "label": "W06 Prove",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson06/prove"
+    },
+    {
+      "week": "07",
+      "label": "W07 Prove",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson07/prove"
+    },
+    {
+      "week": "08",
+      "label": "W08 Prove",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson08/prove"
+    },
+    {
+      "week": "09",
+      "label": "W09 Prove",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson09/prove"
+    },
+    {
+      "week": "10",
+      "label": "W10 Prove",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson10/prove"
+    }
+  ]
+}
