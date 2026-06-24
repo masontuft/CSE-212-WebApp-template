@@ -1,7 +1,22 @@
 "use strict";
 
-// Dashboard page (/). Shared helpers — $, getJSON, postJSON, escapeHtml/Attr, theme — are in common.js.
+/*
+ * The DASHBOARD page (the "/" page). This is the browser-side code that draws the student table,
+ * the per-criterion columns, the detail drawer, the report viewers, and the live job console.
+ *
+ * The shared helpers it leans on — $, getJSON, postJSON, escapeHtml/escapeAttr, theme — live in
+ * common.js (loaded first). See ../../docs/ARCHITECTURE.md for how this talks to the server.
+ *
+ * Rough shape of this file:
+ *   - constants (labels/icons that mirror the server's status words),
+ *   - init() wires up the page and loadStatus() fetches + draws the table,
+ *   - render* functions turn data into HTML,
+ *   - showStudent()/showReport() open the drawer and the report viewers,
+ *   - a small markdown/CSV renderer for the report viewers,
+ *   - the "job console" code that runs an action and streams its output live.
+ */
 
+// Friendly text for each student status word the server sends (see scan_student in app.py).
 const STATE_LABEL = {
   "no-submission": "No submission",
   "no-compile": "No compile",
@@ -13,7 +28,7 @@ const STATE_LABEL = {
   "submitted": "Submitted",
 };
 
-// Per-criterion cell glyphs + human labels (kept in sync with criterion_status in app.py).
+// Per-criterion cell icons + hover labels (kept in sync with criterion_status in app.py).
 const CRIT_GLYPH = {
   "auto-pass": "✓",
   "auto-partial": "◐",
@@ -32,17 +47,21 @@ const CRIT_LABEL = {
   "graded": "Graded",
 };
 
-let CONFIG = null;
-let STATUS = null; // last /api/status payload (carries the rubric for the open week)
+// Page-wide state (a few values many functions need to share).
+let CONFIG = null;              // the config.json from the server (sections + weeks)
+let STATUS = null;             // the last /api/status reply (holds the open week's rubric)
 const JOB = { id: null, since: 0, timer: null, student: null }; // the running/last action job
-let selectedStudent = null; // the row whose detail is open (kept highlighted)
+let selectedStudent = null;    // which student row is open (so we can keep it highlighted)
 
+/** The currently chosen week + section (read from the two dropdowns). */
 function currentSelection() {
   return { week: $("week").value, roster: $("roster").value };
 }
 
+/** Set up the page once when it loads: fill the dropdowns, wire up clicks, draw the first table. */
 async function init() {
   CONFIG = await getJSON("/api/config");
+  // Fill the section dropdown from config.
   $("roster").innerHTML = CONFIG.rosters
     .map((r) => `<option value="${r.slug}">${r.label}</option>`)
     .join("");
@@ -51,6 +70,7 @@ async function init() {
   // Default to the first week (Prove 01) on load.
   if (CONFIG.weeks.length) weekSel.value = CONFIG.weeks[0].week;
 
+  // --- Wire up every button/control to its handler. ---
   $("roster").addEventListener("change", loadStatus);
   weekSel.addEventListener("change", loadStatus);
   $("refresh").addEventListener("click", loadStatus);
@@ -58,23 +78,26 @@ async function init() {
   $("view-md").addEventListener("click", () => showReport("md"));
   $("report-close").addEventListener("click", () => $("report").classList.add("hidden"));
   $("detail-close").addEventListener("click", closeDetail);
+  // Clicking a student row opens that student's drawer.
   $("roster-body").addEventListener("click", (e) => {
     const tr = e.target.closest("tr[data-name]");
     if (tr) showStudent(tr.getAttribute("data-name"));
   });
   $("act-sync").addEventListener("click", () => runAction("sync"));
   $("act-build").addEventListener("click", () => runAction("build"));
+  // The Sync/Reset/Build buttons inside the drawer (event delegation: one listener for all of them).
   $("detail-body").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-act]");
     if (b && !b.disabled) runStudentAction(b.getAttribute("data-act"), b.getAttribute("data-name"));
   });
   $("console-stop").addEventListener("click", stopJob);
   $("console-close").addEventListener("click", () => $("console").classList.add("hidden"));
+  // Esc closes the drawer.
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !$("detail").classList.contains("hidden")) closeDetail();
   });
-  // Click anywhere outside the open drawer closes it (todo_2 #2). Row clicks are
-  // ignored so clicking another student switches instead of closing.
+  // Click anywhere outside the open drawer closes it. Row clicks are ignored so clicking another
+  // student switches to them instead of closing.
   document.addEventListener("click", (e) => {
     if ($("detail").classList.contains("hidden")) return;
     if (e.target.closest("#detail") || e.target.closest("tr[data-name]")) return;
@@ -82,9 +105,10 @@ async function init() {
   });
 
   await loadStatus();
-  await reattachJob();
+  await reattachJob();   // if a job was already running (e.g. page reload), reconnect to it
 }
 
+/** Close the student detail drawer and clear the row highlight. */
 function closeDetail() {
   $("detail").classList.add("hidden");
   document.body.classList.remove("drawer-open");
@@ -92,10 +116,12 @@ function closeDetail() {
   highlightRow();
 }
 
+/** Fetch the status for the chosen week+section from the server and draw the whole table. */
 async function loadStatus() {
   const { week, roster } = currentSelection();
   const body = $("roster-body");
   body.innerHTML = `<tr><td class="empty">Loading…</td></tr>`;
+  // Reset the page to a clean state before we draw the new data.
   $("roster-head").innerHTML = "";
   $("report").classList.add("hidden");
   $("detail").classList.add("hidden");
@@ -116,6 +142,7 @@ async function loadStatus() {
   setActions(data);
   const banner = $("banner");
   if (!data.exists) {
+    // The section hasn't been cloned/scaffolded yet — show a hint instead of an empty table.
     banner.textContent = `No grading folder found for this selection (${data.folder}). Clone submissions first.`;
     banner.classList.remove("hidden");
     setCards({});
@@ -134,8 +161,11 @@ async function loadStatus() {
   $("view-md").disabled = !data.hasEvaluation;
 }
 
-// Enable/label the action buttons for the current selection. The build button picks
-// runAll.sh / testAll.sh by verification; written weeks have nothing to compile.
+/**
+ * Turn the action buttons on/off and label them for the current selection.
+ * The Build button reads "Build & run" or "Build & test" depending on the week; written weeks have
+ * nothing to compile, so Build is disabled. Everything is disabled while a job is running.
+ */
 function setActions(data) {
   const running = JOB.timer != null;
   const exists = !!data.exists;
@@ -153,6 +183,7 @@ function setActions(data) {
   $("act-force").disabled = running || !buildable;
 }
 
+/** Show the little "nunit · 3 criteria · 40 pts" tag next to the title for the chosen week. */
 function setRubricTag(rubric) {
   const tag = $("rubric-tag");
   if (!rubric) {
@@ -164,6 +195,7 @@ function setRubricTag(rubric) {
     `<span class="rubric-total">${rubric.criteria.length} criteria · ${rubric.total} pts</span>`;
 }
 
+/** Fill the four summary cards at the top (students / submitted / compiled / graded). */
 function setCards(summary, verification) {
   $("c-students").textContent = summary.students ?? "—";
   $("c-submitted").textContent = summary.submitted ?? "—";
@@ -172,6 +204,7 @@ function setCards(summary, verification) {
   $("c-graded").textContent = summary.graded ?? "—";
 }
 
+/** Draw the table's header row. With a rubric there's one column per criterion; without, a simple 5-column layout. */
 function renderHead(rubric) {
   const head = $("roster-head");
   if (!rubric) {
@@ -186,12 +219,14 @@ function renderHead(rubric) {
     `<th class="col-score">Total</th><th class="col-status">Status</th></tr>`;
 }
 
+/** Shorten a long criterion label for a narrow column (the full text stays in the tooltip). */
 function shortLabel(label) {
   // Trim the verbose part after " - " so columns stay narrow; full text lives in the tooltip.
   const dash = label.indexOf(" - ");
   return dash > 0 ? label.slice(0, dash) : label;
 }
 
+/** Build the tooltip text for a criterion column header (label, type, max, target, tests). */
 function critHeadTitle(c) {
   const bits = [c.label, `type: ${c.type}`, `max: ${c.max}`];
   if (c.target) bits.push(`→ ${c.target}`);
@@ -199,9 +234,10 @@ function critHeadTitle(c) {
   return escapeAttr(bits.join(" · "));
 }
 
+/** Draw one table row per student (the rubric layout, or the legacy 5-column layout if no rubric). */
 function renderRows(students, rubric) {
   const body = $("roster-body");
-  const span = rubric ? rubric.criteria.length + 3 : 5;
+  const span = rubric ? rubric.criteria.length + 3 : 5;   // how many columns wide an "empty" message spans
   if (!students.length) {
     body.innerHTML = `<tr><td colspan="${span}" class="empty">No student folders found.</td></tr>`;
     return;
@@ -216,6 +252,7 @@ function renderRows(students, rubric) {
       const cells = s.criteria.map(critCell).join("");
       const total = s.graded && s.total ? s.total : "—";
       const totalMax = rubric.total ? `<span class="muted">/${rubric.total}</span>` : "";
+      // A ⚠ next to the status if the recorded grade disagrees with the evidence.
       const flagMark = s.reviewFlags && s.reviewFlags.length
         ? ` <span class="row-flag" title="${escapeAttr(s.reviewFlags.join(" · "))}">⚠</span>`
         : "";
@@ -229,6 +266,7 @@ function renderRows(students, rubric) {
     .join("");
 }
 
+/** Draw one student row in the simple 5-column layout (used for weeks that have no rubric). */
 function legacyRow(s) {
   const label = STATE_LABEL[s.state] || s.state;
   const tests = s.hasEvidence ? `${s.passed}/${s.passed + s.failed}` : "—";
@@ -243,18 +281,21 @@ function legacyRow(s) {
   </tr>`;
 }
 
+/** Build the HTML for one per-criterion cell: the recorded grade if graded, else a status icon. */
 function critCell(c) {
   if (c.status === "graded") {
     const tier = gradeTier(c.grade, c.max);
     let titleText = `${c.label}: scored ${c.grade}${c.max ? " / " + c.max : ""}`;
     let mark = "";
     if (c.flag) {
+      // The grade disagrees with the tests — show a ⚠ and explain it in the tooltip.
       titleText += ` — ⚠ ${c.flag.message}`;
       mark = `<span class="cc-flag">⚠</span>`;
     }
     return `<td class="cc graded ${tier}${c.flag ? " flagged" : ""}" title="${escapeAttr(titleText)}">${escapeHtml(c.grade)}${mark}</td>`;
   }
   let glyph = CRIT_GLYPH[c.status] || "·";
+  // For partial/judgment criteria, show the "2/3" pass count instead of a plain icon.
   if ((c.status === "auto-partial" || c.status === "needs-judgment") && c.auto && c.auto.tested) {
     glyph = `${c.auto.passed}/${c.auto.total}`;
   }
@@ -262,6 +303,7 @@ function critCell(c) {
   return `<td class="cc ${c.status}" title="${title}">${escapeHtml(glyph)}</td>`;
 }
 
+/** Pick a color tier for a grade: zero, full marks, or somewhere in the middle. */
 function gradeTier(grade, max) {
   const n = Number(grade);
   if (!max || Number.isNaN(n)) return "tier-mid";
@@ -270,12 +312,14 @@ function gradeTier(grade, max) {
   return "tier-mid";
 }
 
+/** Re-apply the "selected" highlight to whichever row is currently open. */
 function highlightRow() {
   document.querySelectorAll("#roster-body tr[data-name]").forEach((tr) => {
     tr.classList.toggle("selected", tr.getAttribute("data-name") === selectedStudent);
   });
 }
 
+/** Open the detail drawer for one student: fetch their full info and build the drawer's HTML. */
 async function showStudent(name) {
   selectedStudent = name;
   highlightRow();
@@ -288,6 +332,8 @@ async function showStudent(name) {
   if (!data.exists) {
     out.innerHTML = `<p class="empty">Student folder not found.</p>`;
   } else {
+    // Build the drawer's HTML piece by piece: status line, action buttons, flags, criteria,
+    // teacher comment, evaluation notes, and the raw results file at the bottom.
     const s = data.scan;
     const label = STATE_LABEL[s.state] || s.state;
     const meta = [`<span class="badge ${s.state}">${label}</span>`];
@@ -330,6 +376,7 @@ async function showStudent(name) {
   panel.scrollTop = 0; // drawer manages its own scroll; no page scroll needed
 }
 
+/** Build one row of the per-criterion breakdown shown inside the drawer. */
 function critRow(c, rubric) {
   const meta = rubric ? rubric.criteria.find((x) => x.id === c.id) : null;
   const glyph = CRIT_GLYPH[c.status] || (c.status === "graded" ? "" : "·");
@@ -339,6 +386,7 @@ function critRow(c, rubric) {
       : `<span class="cc ${c.status}">${escapeHtml(glyph)}</span>`;
   const note = autoNote(c);
   const rating = ratingText(meta, c.grade);
+  // Collect any notes to show under the row: a warning flag, the auto test note, the rating text.
   const notes = [];
   if (c.flag) notes.push(`<span class="rr-note rr-flag">⚠ ${escapeHtml(c.flag.message)}</span>`);
   if (note) notes.push(`<span class="rr-note">${escapeHtml(note)}</span>`);
@@ -353,17 +401,20 @@ function critRow(c, rubric) {
   </div>`;
 }
 
+/** The little "2/3 tests" / status note shown under a criterion in the drawer. */
 function autoNote(c) {
   if (c.status === "graded") return "";
   if (c.auto && c.auto.tested) return `${c.auto.passed}/${c.auto.total} tests`;
   return CRIT_LABEL[c.status] || "";
 }
 
+/** The rubric's wording for the grade that was given (e.g. what "10" means for this criterion). */
 function ratingText(meta, grade) {
   if (!meta || !meta.ratings || grade == null || grade === "") return "";
   return meta.ratings[String(grade)] || "";
 }
 
+/** Open the report viewer for the chosen kind: "csv" (the gradebook) or "md" (the notes). */
 async function showReport(kind) {
   const { week, roster } = currentSelection();
   const data = await getJSON(
@@ -385,13 +436,14 @@ async function showReport(kind) {
   panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-// Only one overlay (report viewer or the detail drawer) is shown at a time.
+/** Hide both overlays (report viewer and detail drawer) — only one shows at a time. */
 function hidePanels() {
   $("report").classList.add("hidden");
   $("detail").classList.add("hidden");
   document.body.classList.remove("drawer-open");
 }
 
+/** Turn CSV text into an HTML table for the report viewer. */
 function csvToTable(text) {
   const rows = parseCSV(text);
   if (!rows.length) return `<p class="empty">Empty file.</p>`;
@@ -403,34 +455,44 @@ function csvToTable(text) {
   return `<table><thead><tr>${head}</tr></thead><tbody>${bodyRows}</tbody></table>`;
 }
 
-// Minimal RFC-4180-ish CSV parser (handles quoted fields with commas).
+/**
+ * A small CSV reader that handles quoted fields (so a comma or quote inside a value works).
+ * It walks the text one character at a time, building up fields and rows.
+ * @returns an array of rows, each row an array of cell strings.
+ */
 function parseCSV(text) {
   const rows = [];
   let row = [];
   let field = "";
-  let inQuotes = false;
+  let inQuotes = false;       // are we currently inside a "quoted" value?
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (inQuotes) {
       if (ch === '"') {
+        // Two quotes in a row means a literal quote; otherwise the quoted value ends.
         if (text[i + 1] === '"') { field += '"'; i++; }
         else inQuotes = false;
       } else field += ch;
     } else if (ch === '"') {
       inQuotes = true;
     } else if (ch === ",") {
-      row.push(field); field = "";
+      row.push(field); field = "";          // comma ends a field
     } else if (ch === "\n") {
-      row.push(field); rows.push(row); row = []; field = "";
+      row.push(field); rows.push(row); row = []; field = "";   // newline ends a row
     } else if (ch === "\r") {
-      // ignore
+      // ignore carriage returns
     } else field += ch;
   }
-  if (field.length || row.length) { row.push(field); rows.push(row); }
-  return rows.filter((r) => r.some((c) => c.trim() !== ""));
+  if (field.length || row.length) { row.push(field); rows.push(row); }   // last field/row
+  return rows.filter((r) => r.some((c) => c.trim() !== ""));             // drop blank rows
 }
 
-// Minimal markdown renderer for the headings/tables/lists/bold our files use.
+/**
+ * A small Markdown-to-HTML renderer — just enough for our report files (headings, tables, lists,
+ * horizontal rules, paragraphs, plus **bold** and `code`). Not a full Markdown engine.
+ * @param {string} md  the markdown text.
+ * @returns an HTML string.
+ */
 function renderMarkdown(md) {
   const lines = md.replace(/\r/g, "").split("\n");
   let html = "";
@@ -440,6 +502,7 @@ function renderMarkdown(md) {
   while (i < lines.length) {
     const line = lines[i];
     const next = lines[i + 1] || "";
+    // A table is a "| ... |" line followed by a separator line like "|---|---|".
     const isTableSep = /^\s*\|?[\s:|-]+\|?\s*$/.test(next) && next.includes("-");
     if (/^\s*\|/.test(line) && isTableSep) {
       closeList();
@@ -453,19 +516,22 @@ function renderMarkdown(md) {
       continue;
     }
     let m;
+    // A heading: one to six "#" then text.
     if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
       closeList();
       const lvl = m[1].length;
       html += `<h${lvl}>${inline(m[2])}</h${lvl}>`;
       i++; continue;
     }
+    // A list item: "- " or "* ".
     if (/^\s*[-*]\s+/.test(line)) {
       if (!listOpen) { html += "<ul>"; listOpen = true; }
       html += `<li>${inline(line.replace(/^\s*[-*]\s+/, ""))}</li>`;
       i++; continue;
     }
-    if (/^\s*---+\s*$/.test(line)) { closeList(); html += "<hr>"; i++; continue; }
-    if (line.trim() === "") { closeList(); i++; continue; }
+    if (/^\s*---+\s*$/.test(line)) { closeList(); html += "<hr>"; i++; continue; }  // horizontal rule
+    if (line.trim() === "") { closeList(); i++; continue; }                          // blank line
+    // Otherwise it's a paragraph: gather following non-special lines into one <p>.
     closeList();
     const para = [line]; i++;
     while (
@@ -479,6 +545,7 @@ function renderMarkdown(md) {
   return html;
 }
 
+/** Split one markdown table row ("| a | b |") into its cell strings. */
 function splitRow(line) {
   let s = line.trim();
   if (s.startsWith("|")) s = s.slice(1);
@@ -486,18 +553,22 @@ function splitRow(line) {
   return s.split("|").map((c) => c.trim());
 }
 
+/** Apply inline markdown to a piece of text: escape HTML, then handle **bold** and `code`. */
 function inline(s) {
   return escapeHtml(s)
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/`([^`]+)`/g, "<code>$1</code>");
 }
 
-// --- Phase 3: action buttons (run scripts, stream output) --------------------------
+// --- Action buttons: run a script in the background and stream its output to the console panel ---
 
+// Maps the server's job status to the word shown on the console "pill".
 const RUN_PILL = { running: "running", done: "done", error: "failed", stopped: "stopped" };
 
-// Sync / Hard reset / Build buttons inside the student detail panel. Sync is always
-// available (clone if missing, else update); Hard reset (destructive) needs a clone present.
+/**
+ * Build the Sync / Hard reset / Build buttons inside the student drawer.
+ * Sync is always available (clone if missing, else update). Hard reset and Build need a submission.
+ */
 function studentActions(name, scan) {
   const hasSln = !!scan.hasSln;
   const n = escapeAttr(name);
@@ -511,12 +582,14 @@ function studentActions(name, scan) {
   return `<div class="stu-actions">${sync}${reset}${build}</div>`;
 }
 
+// The confirm-dialog wording for each per-student action (every script action is confirm-gated).
 const STU_ACTION = {
   sync: { verb: "Sync", confirm: (n) => `Sync ${n}'s repository for this week?\n\nClones it if missing, otherwise fetches and fast-forwards to the latest push. Use Hard reset if it can't fast-forward.` },
   reset: { verb: "Hard reset", confirm: (n) => `Hard reset ${n}?\n\nThis DELETES ${n}'s folder and re-clones their repository from scratch. Any local changes are lost.` },
   build: { verb: "Build", confirm: (n) => `Rebuild ${n}'s submission?\n\nThis deletes their current results and re-runs the build for just them.` },
 };
 
+/** Run a per-student action (sync/reset/build) after a confirm dialog, then watch the job. */
 async function runStudentAction(action, name) {
   const meta = STU_ACTION[action] || { verb: action, confirm: () => `${action} ${name}?` };
   if (!confirm(meta.confirm(name))) return;
@@ -536,11 +609,12 @@ async function runStudentAction(action, name) {
   attachJob(job);
 }
 
+/** Run a whole-section action (sync/build) after a confirm dialog, then watch the job. */
 async function runAction(action) {
   JOB.student = null; // folder-level action — don't re-open a student detail on finish
   const { week, roster } = currentSelection();
   const force = $("act-force").checked;
-  // Every bash-script action is confirm-gated against accidental clicks (TODO #6).
+  // Every bash-script action is confirm-gated against accidental clicks.
   if (action === "sync") {
     if (!confirm("Sync every repo for this week? Clones missing ones and fast-forwards existing ones to the latest push. Use a student's Hard reset for any that can't fast-forward.")) return;
   } else if (action === "build") {
@@ -559,7 +633,7 @@ async function runAction(action) {
   attachJob(job);
 }
 
-// Reconnect to a job already running server-side (e.g. after a page reload).
+/** After a page reload, reconnect to a job that's still running on the server (so its output keeps streaming). */
 async function reattachJob() {
   let cur;
   try {
@@ -570,6 +644,7 @@ async function reattachJob() {
   if (cur && cur.exists && cur.status === "running") attachJob(cur);
 }
 
+/** Start watching a job: open the console, show any output so far, and poll for more if it's running. */
 function attachJob(job) {
   JOB.id = job.id;
   JOB.since = 0;
@@ -579,6 +654,7 @@ function attachJob(job) {
   applyJobLines(job);
   if (JOB.timer) clearInterval(JOB.timer);
   if (job.status === "running") {
+    // Ask the server for new output every 0.7s until the job finishes.
     JOB.timer = setInterval(pollJob, 700);
   } else {
     finishJob(job);
@@ -586,15 +662,17 @@ function attachJob(job) {
   setActions(STATUS || {});
 }
 
+/** One poll tick: fetch any new output lines for the running job and react when it finishes. */
 async function pollJob() {
   if (!JOB.id) return;
   let job;
   try {
     job = await getJSON(`/api/job/${JOB.id}?since=${JOB.since}`);
   } catch {
-    return; // transient; try again next tick
+    return; // a hiccup; just try again next tick
   }
   if (!job.exists) {
+    // The server forgot this job (likely it restarted) — stop polling and say so.
     clearInterval(JOB.timer);
     JOB.timer = null;
     setPill("error");
@@ -612,11 +690,13 @@ async function pollJob() {
   }
 }
 
+/** Append a job's new output lines to the console and remember how many we've shown. */
 function applyJobLines(job) {
   if (job.lines && job.lines.length) appendConsole(job.lines);
   if (typeof job.nextSince === "number") JOB.since = job.nextSince;
 }
 
+/** Ask the server to stop the running job (the Stop button). */
 async function stopJob() {
   if (!JOB.id) return;
   $("console-stop").disabled = true;
@@ -627,16 +707,18 @@ async function stopJob() {
   }
 }
 
+/** When a job ends: re-enable buttons and refresh the table so new results show up. */
 function finishJob(job) {
   setActions(STATUS || {});
   // Refresh the table so new evidence (run.out / test.out / freshly cloned repo) shows up.
   const reopen = JOB.student;
   JOB.student = null;
   loadStatus().then(() => {
-    if (reopen) showStudent(reopen);
+    if (reopen) showStudent(reopen);   // re-open the student drawer if this was a per-student action
   });
 }
 
+/** Open (show) the console panel with a title and starting status. */
 function openConsole(title, status) {
   $("console").classList.remove("hidden");
   $("console-title").textContent = title;
@@ -646,6 +728,7 @@ function openConsole(title, status) {
   $("console-close").disabled = (status || "running") === "running";
 }
 
+/** Update the console's status pill, elapsed time, and line count; enable/disable Stop & Close. */
 function renderJob(job) {
   setPill(job.status);
   const elapsed = job.started ? ((job.ended || Date.now() / 1000) - job.started) : 0;
@@ -656,12 +739,14 @@ function renderJob(job) {
   $("console-close").disabled = running;
 }
 
+/** Set the colored status word ("pill") on the console. */
 function setPill(status) {
   const pill = $("console-status");
   pill.className = `run-pill run-${status}`;
   pill.textContent = RUN_PILL[status] || status;
 }
 
+/** Add output lines to the console, auto-scrolling to the bottom if you were already there. */
 function appendConsole(lines) {
   const log = $("console-log");
   const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
@@ -669,6 +754,7 @@ function appendConsole(lines) {
   if (atBottom) log.scrollTop = log.scrollHeight;
 }
 
+/** Format a number of seconds as "1m 5s" or "5s". */
 function fmtElapsed(sec) {
   sec = Math.max(0, Math.round(sec));
   const m = Math.floor(sec / 60);
@@ -676,4 +762,4 @@ function fmtElapsed(sec) {
   return m ? `${m}m ${s}s` : `${s}s`;
 }
 
-init();
+init();   // start the page

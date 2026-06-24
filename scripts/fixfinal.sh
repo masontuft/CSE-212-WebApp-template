@@ -1,4 +1,9 @@
 #!/bin/bash
+# fixfinal.sh — prepare the final-project submissions for grading. Two steps:
+#   1. add time limits + shrink big loops in every *Tests.cs (like limitTests.sh), so slow tests
+#      can't hang the run, and
+#   2. copy the teacher's final test file into each student's PlaylistTests project (like fix14.sh).
+# INPUT: $1 = the grading folder, e.g. grading/s26-prove-14-kay_roster
 
 dir=$1
 unameOut="$(uname -s)"

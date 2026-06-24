@@ -1,4 +1,7 @@
 #!/bin/bash
+# fix10.sh — copy the teacher's W10 test file into every student's W10 test project.
+# Same idea as fix4.sh, for week 10 (overlays assignment-templates/10/TeacherTests.cs).
+# INPUT: $1 = the grading folder, e.g. grading/s26-prove-10-kay_roster
 
 
 dir=$1

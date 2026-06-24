@@ -1,3 +1,10 @@
+{#
+  admin.html — the ADMIN page (served at "/admin").
+
+  It builds on base.html and provides three empty containers that admin.js fills in: the rosters &
+  semester card (#admin-body), the storage-cleanup card (#storage-body), and a side panel
+  (#roster-report) reused for roster-check details and scaffold results. See app/static/admin.js.
+#}
 {% extends "base.html" %}
 
 {% block title %}Admin · CSE 212 Grading{% endblock %}

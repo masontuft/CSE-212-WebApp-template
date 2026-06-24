@@ -60,7 +60,7 @@ fi
 case "$ROLE" in
   direct_member|admin|billing_manager) :;;
   *) echo "❌ Invalid role: $ROLE (expected direct_member|admin|billing_manager)" >&2; exit 2;;
-endsac
+esac   # (was a typo "endsac" — a case block ends with "esac"; the script wouldn't run until fixed)
 
 # --- Pre-flight checks ---
 if ! command -v gh >/dev/null 2>&1; then

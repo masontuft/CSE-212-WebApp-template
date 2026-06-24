@@ -1,3 +1,12 @@
+{#
+  index.html — the DASHBOARD page (served at "/").
+
+  It builds on base.html and fills in the blocks: the week/section dropdowns in the top bar, and the
+  main area (summary cards, the action toolbar, the live job console, the status legend, the student
+  table, the student detail drawer, and the report viewer). Almost everything here is EMPTY to start
+  — app.js fills it in with data fetched from the server. The ids below (e.g. "roster-body",
+  "c-students") are how app.js finds each spot. See app/static/app.js.
+#}
 {% extends "base.html" %}
 
 {% block title %}CSE 212 Grading{% endblock %}

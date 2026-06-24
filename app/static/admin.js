@@ -1,17 +1,28 @@
 "use strict";
 
-// Admin page (/admin): semester rotation + roster editing + per-roster validation details.
-// Shared helpers ($/getJSON/postJSON/escape*/theme) come from common.js. Every write goes through
-// the server, which validates and writes a timestamped .bak before overwriting.
+/*
+ * The ADMIN page (the "/admin" page). Browser-side code for the settings screen:
+ *   - rotate the active semester prefix (e.g. s26 -> f26),
+ *   - view / edit / add / remove section rosters,
+ *   - scaffold the empty grading folders for a semester,
+ *   - "storage cleanup": see how big grading/ is and delete old semesters.
+ *
+ * Shared helpers ($/getJSON/postJSON/escapeHtml/escapeAttr/theme) come from common.js. Every change
+ * goes through the server, which validates it and writes a timestamped .bak before overwriting.
+ */
 
+// Maps a check level ("ok"/"warning"/"error") to the CSS class for its colored pill.
 const PILL = { ok: "rc-ok", warning: "rc-warn", error: "rc-err" };
-let editingSlug = null;
+let editingSlug = null;   // which roster the editor box is currently editing (or null)
 
+/** Set up the admin page once on load: wire up clicks/typing, then fetch and draw everything. */
 async function initAdmin() {
+  // One click listener for the whole admin area; it reads data-act to know which button was clicked.
   $("admin-body").addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]");
     if (b) adminAction(b.getAttribute("data-act"), b);
   });
+  // Live feedback as you type the semester prefix.
   $("admin-body").addEventListener("input", (e) => {
     if (e.target.id === "adm-prefix") updatePrefixPill();
   });
@@ -24,6 +35,7 @@ async function initAdmin() {
   await refreshAdmin();
 }
 
+/** Re-fetch the admin data from the server and redraw the page. */
 async function refreshAdmin() {
   $("admin-body").innerHTML = `<p class="empty">Loading…</p>`;
   try {
@@ -33,7 +45,11 @@ async function refreshAdmin() {
   }
 }
 
-// Client-side mirror of validate_prefix() — purely for live feedback; the server re-checks.
+/**
+ * Grade a semester prefix on the browser side, for instant feedback as you type.
+ * This mirrors validate_prefix() in app.py — the server checks it again for real on save.
+ * @returns {{level: string, msg: string}} the level ("ok"/"warning"/"error") and a message.
+ */
 function prefixLevel(v) {
   v = (v || "").trim();
   if (!v) return { level: "error", msg: "Semester prefix is empty." };
@@ -42,11 +58,14 @@ function prefixLevel(v) {
   return { level: "warning", msg: "Non-canonical — convention is w/s/f + 2-digit year (e.g. s26)." };
 }
 
+/** Draw the whole admin page from the server's data: the Semester box and the Rosters table. */
 function renderAdmin(d) {
   const p = d.prefix || { value: "", level: "error", issues: [] };
+  // Chips for the semesters already found on disk (click one to fill the prefix box).
   const sem = [...(d.detectedSemesters || [])]
     .map((s) => `<button class="chip adm-chip" data-act="use-semester" data-val="${escapeAttr(s)}">${escapeHtml(s)}</button>`)
     .join("");
+  // Warn if config's org doesn't match the org hardcoded in getRepos.sh (they'd clone from different orgs).
   const orgLine = d.orgMatchesScript
     ? `<div class="hint">org: <code>${escapeHtml(d.org || "")}</code> (matches getRepos.sh)</div>`
     : `<div class="adm-warn">⚠ config org <code>${escapeHtml(d.org || "")}</code> differs from getRepos.sh org <code>${escapeHtml(d.scriptOrg || "?")}</code> — the scripts will clone from a different org.</div>`;
@@ -65,6 +84,7 @@ function renderAdmin(d) {
       ${orgLine}
     </div>`;
 
+  // One table row per section, with a status pill and its action buttons.
   const rows = (d.rosters || [])
     .map((r) => {
       const sm = r.summary || { total: 0, errors: 0, warnings: 0 };
@@ -116,6 +136,7 @@ function renderAdmin(d) {
   $("admin-body").innerHTML = semesterHtml + rostersHtml;
 }
 
+/** Decide what to do when an admin button is clicked, based on its data-act value. */
 async function adminAction(act, el) {
   if (act === "save-semester") return saveSemester();
   if (act === "use-semester") {
@@ -137,6 +158,7 @@ async function adminAction(act, el) {
   if (act === "remove-roster") return removeRoster(el.getAttribute("data-slug"));
 }
 
+/** Update the semester prefix's colored pill and note as you type (live feedback). */
 function updatePrefixPill() {
   const inp = $("adm-prefix");
   if (!inp) return;
@@ -147,6 +169,7 @@ function updatePrefixPill() {
   $("adm-prefix-note").textContent = g.msg;
 }
 
+/** Save the active semester prefix to the server (asking first if it's non-canonical). */
 async function saveSemester() {
   const value = $("adm-prefix").value.trim();
   if (prefixLevel(value).level === "warning" &&
@@ -161,6 +184,7 @@ async function saveSemester() {
   await refreshAdmin();
 }
 
+/** Open the roster editor box, loading the chosen section's CSV text into the textarea. */
 async function editRoster(slug) {
   let data;
   try {
@@ -176,6 +200,7 @@ async function editRoster(slug) {
   $("adm-editor").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
+/** Save the edited roster text back to the server (it refuses if the roster has errors). */
 async function saveRoster() {
   if (!editingSlug) return;
   const slug = editingSlug;
@@ -194,6 +219,7 @@ async function saveRoster() {
   $("adm-editor-msg").textContent = msg;
 }
 
+/** Create a brand-new section from the "Add roster" inputs. */
 async function addRoster() {
   const body = {
     label: $("adm-add-label").value.trim(),
@@ -209,6 +235,7 @@ async function addRoster() {
   await refreshAdmin();
 }
 
+/** Remove a section from config (after confirming). The CSV file itself is left on disk. */
 async function removeRoster(slug) {
   if (!confirm(`Remove "${slug}" from the roster list?\n\nThis only de-registers it from config — the CSV file stays on disk.`)) return;
   try {
@@ -219,8 +246,10 @@ async function removeRoster(slug) {
   await refreshAdmin();
 }
 
-// --- Per-roster validation details (the old dashboard "Check roster", now on Admin). Renders the
-// /api/roster findings into the #roster-report panel. ---
+/**
+ * Show the per-line validation results for one roster in the side panel (the "Check roster" view).
+ * Lists every line with its errors/warnings so problems are easy to spot before grading.
+ */
 async function showRosterDetails(slug) {
   const panel = $("roster-report");
   const body = $("roster-report-body");
@@ -272,7 +301,7 @@ async function showRosterDetails(slug) {
   panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-// --- Phase 6c: scaffold the empty grading folders for a roster (no cloning; via scaffold.sh). ---
+/** Create the empty grading folders for one section (one per week, for the active semester). */
 async function scaffoldRoster(slug) {
   if (!confirm(`Create the empty grading folders for "${slug}" — one per week for the active semester?\n\nThis only makes directories (no cloning), and never deletes anything.`)) return;
   let res;
@@ -295,9 +324,10 @@ async function scaffoldRoster(slug) {
   panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-// --- Phase 6d: storage cleanup — inventory grading/ and delete old semesters / stray folders. ---
-let STORAGE = null;
+// --- Storage cleanup: see how big grading/ is and delete old semesters / stray folders. ---
+let STORAGE = null;   // the last inventory from the server (so Delete-semester knows the folder names)
 
+/** Turn a byte count into a friendly size like "2.4 MB". */
 function fmtBytes(n) {
   const u = ["B", "KB", "MB", "GB"];
   let v = n || 0, i = 0;
@@ -305,6 +335,7 @@ function fmtBytes(n) {
   return `${v.toFixed(i ? 1 : 0)} ${u[i]}`;
 }
 
+/** Fetch the grading/ storage inventory from the server and draw it. */
 async function scanStorage() {
   $("storage-msg").textContent = "";
   $("storage-body").innerHTML = `<p class="empty">Scanning…</p>`;
@@ -317,6 +348,7 @@ async function scanStorage() {
   renderStorage(STORAGE);
 }
 
+/** Draw the storage inventory: one group per semester, with sizes and Delete buttons. */
 function renderStorage(d) {
   if (!d.groups || !d.groups.length) {
     $("storage-body").innerHTML = `<p class="empty">grading/ is empty.</p>`;
@@ -326,6 +358,7 @@ function renderStorage(d) {
     .map((g) => {
       const isUnknown = g.prefix === "(unrecognized)";
       const gname = isUnknown ? "Unrecognized" : escapeHtml(g.prefix);
+      // The active semester is protected from deletion.
       const badge = g.active ? `<span class="rc-pill rc-ok">active — protected</span>` : "";
       const delGroup = (!g.active && !isUnknown)
         ? `<button class="btn btn-sm" data-act="delete-semester" data-prefix="${escapeAttr(g.prefix)}">Delete semester</button>`
@@ -353,6 +386,7 @@ function renderStorage(d) {
   $("storage-body").innerHTML = `<p class="hint">Total in grading/: ${fmtBytes(d.totalBytes)}</p>` + html;
 }
 
+/** Handle a storage button click: delete one folder, or a whole semester's folders. */
 function storageAction(act, el) {
   if (act === "delete-folder") {
     const name = el.getAttribute("data-name");
@@ -365,6 +399,7 @@ function storageAction(act, el) {
   }
 }
 
+/** Confirm, then ask the server to delete the named grading/ folders, and report the result. */
 async function deleteFolders(names, label) {
   if (!names.length) return;
   if (!confirm(`Permanently delete ${label}?\n\nThis removes the folder(s) from grading/ and cannot be undone.`)) return;
@@ -382,4 +417,4 @@ async function deleteFolders(names, label) {
   $("storage-msg").textContent = parts.join(" ");
 }
 
-initAdmin();
+initAdmin();   // start the admin page

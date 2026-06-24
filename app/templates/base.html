@@ -1,3 +1,17 @@
+{#
+  base.html — the shared page "shell" that every page is built on.
+
+  This is a Jinja template (the {% ... %} and {{ ... }} bits are filled in by Flask before the page
+  is sent). It holds the common parts of every page: the <head>, the no-flash theme script, the top
+  bar with the Dashboard/Admin links and theme toggle, and links to the CSS + common.js.
+
+  The actual pages (index.html, admin.html) say `{% extends "base.html" %}` and fill in the named
+  "blocks" below:
+    - title           -> the browser tab title
+    - topbar_controls -> extra controls in the top bar (the dashboard puts its dropdowns here)
+    - main            -> the page's main content
+    - page_script     -> the page's own <script> (app.js or admin.js)
+#}
 <!DOCTYPE html>
 <html lang="en">
 <head>

@@ -1,4 +1,8 @@
 #!/bin/bash
+# mvAssignmentFromGithubToCanvas.sh — an OLD one-off helper from an earlier workflow that read saved
+# Canvas "links/*.html" pages, pulled each student's GitHub username out of them, renamed folders,
+# and re-cloned by student name. It is NOT used by the current dashboard workflow and most of it is
+# commented out — kept only for reference. Don't rely on it; prefer syncAll.sh / getRepos.sh.
 dir=$1
 unameOut="$(uname -s)"
 case "${unameOut}" in

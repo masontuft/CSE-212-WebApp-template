@@ -1,3 +1,11 @@
+/*
+ * style.css — all the colors, spacing, and layout for both pages.
+ *
+ * Colors are defined once as CSS variables (the --name values in :root below) and reused
+ * everywhere, so the whole look can be retuned in one place. Dark mode is just a second set of these
+ * variables under [data-theme="dark"] (set by the theme toggle in common.js), so the rest of the
+ * file doesn't change. Class names here match the ones the JS builds (e.g. .badge, .cc, .rubric-row).
+ */
 :root {
   --bg: #f6f7f9;
   --surface: #ffffff;

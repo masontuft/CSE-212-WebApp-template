@@ -1,4 +1,9 @@
 #!/bin/bash
+# invite_members.sh — invite every existing "outside collaborator" of the org to become a member.
+# A one-time setup helper (uses the GitHub CLI `gh`). Runs in dry-run mode by default — pass "force"
+# to actually send invites. Not part of the grading flow; used when setting up a class.
+#   Usage:  bash scripts/invite_members.sh         (dry run — just prints who it would invite)
+#           bash scripts/invite_members.sh force    (actually sends the invites)
 
 ORG="byui-cse-212"
 

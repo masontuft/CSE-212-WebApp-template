@@ -1,4 +1,10 @@
 #!/bin/bash
+# limitTests.sh — add a time limit to every test and shrink huge loop counts, across a folder of .cs
+# files. This stops a student's slow/infinite test from hanging the whole grading run.
+#   - adds Timeout(15000) to each [Test] so a single test can't run longer than 15 seconds, and
+#   - rewrites 100_000 / 100000 loop sizes down to 10000 so stress tests finish quickly.
+# It edits the files in place (saving a .bak of each first via `sed -i.bak`).
+# INPUT: $1 = the folder of .cs files to update.
 
 # Check for directory argument
 if [ -z "$1" ]; then

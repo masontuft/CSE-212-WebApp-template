@@ -1,13 +1,22 @@
-"""CSE 212 grading dashboard — local, read-only Flask app.
+"""The grading dashboard's web server and its "read the folders" brain.
 
-Additive and non-destructive: this only READS the existing `grading/` folders one level up
-from this file. It never modifies any existing script, submission, or report.
+WHAT THIS FILE IS
+This is the heart of the app. It does two jobs:
+  1. Reads the grading/ folders and works out each student's status — did they submit? did it
+     compile? did the tests pass? what score is recorded? — then sends that to the browser as JSON.
+  2. Powers the action buttons (Refresh / Build / Sync …) by running the bash scripts in the
+     background. (The actual background-running lives in jobs.py.)
 
-Phase 2.5 adds rubric-driven status: `rubrics.json` defines, per week, the verification
-style (nunit / console / written) and the scoring criteria. The scanner branches on the
-verification style, auto-scores test-backed criteria from the evidence file, and joins any
-existing `class-report.csv` grades to the criteria positionally (CSV headers are not
-standardized across weeks). See PLAN.md for the full plan and on-disk layout.
+IMPORTANT: this app only READS student work and reports — it never edits a student's code. It runs
+the build scripts, which write the result files (test.out / run.out), and then reads those back.
+
+HOW IT'S LAID OUT (top to bottom)
+  - small helpers first (find bash/git, read config.json, build folder paths),
+  - then the "scanner" functions that turn files into a status (parse_evidence, scan_student, …),
+  - then the web addresses the browser calls, all named api_* (search for "@app.route").
+
+New here? Read docs/ARCHITECTURE.md first for the big picture, and docs/GLOSSARY.md for any
+unfamiliar word (rubric, criterion, verification, slug, evidence file, …).
 """
 
 import csv
@@ -59,13 +68,21 @@ SYNC_SCRIPT = "syncAll.sh"  # bulk clone-or-update: clone if missing, else fetch
 
 
 def _rm_onexc(func, path, exc):
-    """rmtree onexc handler: clear the read-only bit (Windows `.git/objects/**`) and retry."""
+    """Helper for force_rmtree: when deleting a file fails, make it writable and try again.
+
+    Git stores some files as read-only on Windows. Plain delete refuses those. This clears the
+    read-only flag and retries the delete. (Python's rmtree calls this for us on each failure.)
+    """
     os.chmod(path, stat.S_IWRITE)
     func(path)
 
 
 def force_rmtree(path):
-    """shutil.rmtree that survives Windows read-only files (git pack/object files)."""
+    """Delete a whole folder, even one with read-only git files inside (which Windows protects).
+
+    A normal folder-delete chokes on git's read-only files. This uses _rm_onexc to clear the
+    read-only flag and retry, so the delete actually finishes. Used when removing student clones.
+    """
     shutil.rmtree(path, onexc=_rm_onexc)
 
 # The scripts call `dotnet`, which is only on PATH under Git-for-Windows bash here —
@@ -78,6 +95,16 @@ GIT_BASH_CANDIDATES = (
 
 
 def resolve_bash(cfg):
+    """Find which bash program to use for running the scripts.
+
+    Order: a `bashPath` set in config.json wins; otherwise try the known Git-for-Windows spots;
+    otherwise fall back to whatever `bash` is on the system PATH.
+
+    cfg  the loaded config.json.
+    Returns: the path (a string) to a bash program.
+    Why: on Windows the first `bash` on PATH is often WSL's, which can't see `dotnet`. We prefer
+    Git Bash so the build scripts actually work. (bash_is_usable() double-checks the choice.)
+    """
     override = cfg.get("bashPath")
     if override and Path(override).exists():
         return override
@@ -104,6 +131,15 @@ GIT_CANDIDATES = (
 
 
 def resolve_git(cfg):
+    """Find which git program to use for per-student clone/pull.
+
+    Same idea as resolve_bash: a `gitPath` in config.json wins, then the known Git-for-Windows
+    spots, then whatever `git` is on PATH.
+
+    cfg  the loaded config.json.
+    Returns: the path (a string) to a git program.
+    Why: we prefer Git-for-Windows so it uses the same SSH keys you use to clone by hand.
+    """
     override = cfg.get("gitPath")
     if override and Path(override).exists():
         return override
@@ -114,7 +150,15 @@ def resolve_git(cfg):
 
 
 def load_roster_github(cfg, slug):
-    """Map student folder name -> GitHub username from the roster CSV (`Folder,github`)."""
+    """Read a section's roster CSV into {student folder name: GitHub username}.
+
+    The CSV has one student per line as `LastNameFirstName,githubusername`. We need the GitHub
+    username to build the clone URL when syncing a single student.
+
+    cfg   the loaded config.json.
+    slug  which section (e.g. "kay_roster").
+    Returns: a dict like {"BoamKaden": "kboam", ...}. Empty if the roster/file isn't found.
+    """
     roster = next((r for r in cfg.get("rosters", []) if r["slug"] == slug), None)
     if not roster:
         return {}
@@ -122,6 +166,7 @@ def load_roster_github(cfg, slug):
     try:
         with open(rosters_dir(cfg) / roster["csv"], encoding="utf-8-sig", newline="") as fh:
             for row in csv.reader(fh):
+                # Keep only well-formed lines: at least two columns and a non-blank folder name.
                 if len(row) >= 2 and row[0].strip():
                     out[row[0].strip()] = row[1].strip()
     except OSError:
@@ -138,11 +183,13 @@ app = Flask(__name__)
 
 
 def load_config():
+    """Read config.json (settings: org, semester, sections, weeks). Returns it as a dict."""
     with open(CONFIG_PATH, encoding="utf-8") as fh:
         return json.load(fh)
 
 
 def load_rubrics():
+    """Read rubrics.json (the per-week scoring guide). Returns a dict; empty weeks if it's missing."""
     try:
         with open(RUBRICS_PATH, encoding="utf-8") as fh:
             return json.load(fh)
@@ -151,51 +198,82 @@ def load_rubrics():
 
 
 def week_rubric(week):
+    """Get the scoring guide for one week (e.g. "01"), or None if that week has none."""
     return load_rubrics().get("weeks", {}).get(week)
 
 
+# The next three build the full paths to the data folders. They all start from REPO_ROOT (the data
+# root chosen by _resolve_repo_root), so when dataRoot points elsewhere these follow automatically.
 def grading_dir(cfg):
+    """Path to the grading/ folder (where student clones + reports live)."""
     return REPO_ROOT / cfg.get("gradingDir", "grading")
 
 
 def scripts_dir(cfg):
+    """Path to the scripts/ folder (the bash automation the buttons run)."""
     return REPO_ROOT / cfg.get("scriptsDir", "scripts")
 
 
 def rosters_dir(cfg):
+    """Path to the rosters/ folder (the section CSV files)."""
     return REPO_ROOT / cfg.get("rostersDir", "rosters")
 
 
 def week_folder(cfg, week, slug):
+    """Path to one section's folder for one week, e.g. grading/s26-prove-01-kay_roster.
+
+    The name is built from the semester prefix, the week, and the roster slug — see NAMING.md.
+    """
     return grading_dir(cfg) / f"{cfg['semesterPrefix']}-prove-{week}-{slug}"
 
 
 def evidence_path(stu_dir, verification):
-    """The file the verification style produces: run.out for console weeks, else test.out."""
-    return stu_dir / ("run.out" if verification == "console" else "test.out")
+    """Find the file that holds a student's results for this week.
+
+    Weeks are checked in different ways ("verification"):
+      - "console" weeks run the program and save its printout in  run.out
+      - other weeks run unit tests and save pass/fail lines in     test.out
+
+    stu_dir       the student's folder (a Path).
+    verification  the week's checking style, from rubrics.json.
+    Returns the path to the results file (it may not exist yet).
+    """
+    if verification == "console":
+        return stu_dir / "run.out"
+    return stu_dir / "test.out"
 
 
 def parse_evidence(path):
-    """Parse an evidence file into pass/fail counts, commit count, and per-test results.
+    """Read a results file (test.out) and count the passes and fails.
 
-    Works for nunit `test.out` (✅/❌ result lines). For console `run.out` there are no
-    per-test lines, so results stays empty — that's expected and handled downstream.
+    A test.out file has lines like "✅  Passed TestMultiplesOf1 [12 ms]" and one line
+    "Total commits: 4". We read each line and tally it up.
+
+    For console weeks (run.out) there are no pass/fail lines, so `results` comes back empty —
+    that's fine and expected; the caller handles it.
+
+    path  the results file to read.
+    Returns: {"passed": int, "failed": int, "commits": int or None,
+              "results": {test name: True if passed}}.
     """
     passed = failed = 0
     commits = None
-    results = {}  # test name -> bool (passed)
+    results = {}  # test name -> True if it passed, False if it failed
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
+        # File missing or unreadable — return empty counts instead of crashing.
         return {"passed": 0, "failed": 0, "commits": None, "results": {}}
     for line in text.splitlines():
         stripped = line.lstrip()
+        # TEST_RE matches a "✅/❌ Passed/Failed <name>" line and pulls out the mark + the test name.
         match = TEST_RE.match(stripped)
         if match:
-            ok = match.group(1) == PASS_MARK
-            results[match.group(2)] = ok
-            passed += int(ok)
+            ok = match.group(1) == PASS_MARK   # group 1 is the ✅ or ❌
+            results[match.group(2)] = ok       # group 2 is the test's name
+            passed += int(ok)                  # int(True) is 1, int(False) is 0
             failed += int(not ok)
+        # COMMIT_RE finds the "Total commits: N" line and grabs N.
         commit_match = COMMIT_RE.search(line)
         if commit_match:
             commits = int(commit_match.group(1))
@@ -203,11 +281,16 @@ def parse_evidence(path):
 
 
 def load_report(folder):
-    """Parse class-report.csv into {student: {total, comment, items: [{label, value}]}}.
+    """Read class-report.csv (the recorded grades) into a dict keyed by student name.
 
-    Headers are NOT standardized across weeks (e.g. W04 uses `Total (40)` / `Student`,
-    W05 uses `Total` / `StudentName`), so the Total and Comment columns are matched by
-    prefix and the remaining columns are treated as the rubric items, in order.
+    Each week's CSV looks like:  Student, <one column per rubric item>, Total, Comment.
+    The trouble: different weeks name their Total/Comment columns slightly differently (W04 uses
+    "Total (40)", W05 uses "Total"). So we find the Total and Comment columns by name, and treat
+    every other column (besides the student name in column 0) as a rubric-item score, left to right.
+
+    folder  the section folder that may contain class-report.csv.
+    Returns: {student name: {"total": str, "comment": str, "items": [{"label", "value"}, ...]}}.
+             Empty dict if there's no report yet.
     """
     path = folder / "class-report.csv"
     result = {}
@@ -221,20 +304,30 @@ def load_report(folder):
     if not rows:
         return result
     header = rows[0]
-    lower = [h.strip().lower() for h in header]
+    lower = [h.strip().lower() for h in header]   # lower-cased headers, for easy matching
+
     def _col(key):
-        exact = next((i for i, h in enumerate(lower) if h == key), None)
-        return exact if exact is not None else next((i for i, h in enumerate(lower) if h.startswith(key)), None)
+        """Find the column whose header is `key` (e.g. "total"). Prefer an exact match; if there
+        isn't one, accept a header that just starts with `key` (so "total (40)" still counts)."""
+        for i, h in enumerate(lower):
+            if h == key:
+                return i
+        for i, h in enumerate(lower):
+            if h.startswith(key):
+                return i
+        return None
+
     total_i = _col("total")
     comment_i = _col("comment")
-    # Rubric-item columns are everything except the name (col 0), Total and Comment.
+    # The rubric-item columns are all the columns except the name (column 0), Total, and Comment.
     item_idxs = [i for i in range(1, len(header)) if i not in (total_i, comment_i)]
 
     def cell(row, i):
+        """Safely read column `i` from a row (returns "" if that column is missing)."""
         return row[i].strip() if i is not None and i < len(row) else ""
 
-    for row in rows[1:]:
-        if not row or not row[0].strip():
+    for row in rows[1:]:                           # skip the header row
+        if not row or not row[0].strip():          # skip blank rows
             continue
         name = row[0].strip()
         result[name] = {
@@ -246,17 +339,29 @@ def load_report(folder):
 
 
 def extract_eval_section(folder, name):
-    """Return the markdown block for one student from test_evaluation.md (## or ### Name)."""
+    """Pull one student's notes out of test_evaluation.md (shown in the detail drawer).
+
+    test_evaluation.md has a heading per student, like "## DoeJane", followed by their notes. We
+    find that student's heading and return everything up to the next heading.
+
+    folder  the section folder that may contain test_evaluation.md.
+    name    the student's folder name.
+    Returns: the student's markdown block (a string), or None if the file/heading isn't there.
+    """
     path = folder / "test_evaluation.md"
     if not path.exists():
         return None
     text = path.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
+    # Match a "## Name" or "### Name" heading. The "(?:\\s.*)?" allows extra text after the name
+    # (e.g. "## DoeJane — 40/40") but not a different name that merely starts the same.
     heading_re = re.compile(r"^#{2,3}\s+" + re.escape(name) + r"(?:\s.*)?$")
+    # Find the line number where this student's heading is.
     start = next((i for i, ln in enumerate(lines) if heading_re.match(ln.strip())), None)
     if start is None:
         return None
     out = [lines[start]]
+    # Collect the lines after the heading, stopping at the next heading (the next student/section).
     for ln in lines[start + 1:]:
         if re.match(r"^#{1,3}\s+", ln):
             break
@@ -265,14 +370,25 @@ def extract_eval_section(folder, name):
 
 
 def criterion_auto(crit, matched, results, has_evidence):
-    """Auto-evaluate a criterion from its assigned test results, or None when not test-backed."""
+    """Auto-score one rubric criterion from its test results (or None if it isn't test-backed).
+
+    Some criteria are checked by tests (they list test-name prefixes); others are written/manual and
+    can't be auto-scored. For a test-backed one, we count how many of its tests passed.
+
+    crit          one rubric criterion.
+    matched       the test names that belong to this criterion (from assign_tests_to_criteria).
+    results       {test name: passed?} from the evidence file.
+    has_evidence  whether a results file exists at all.
+    Returns: None if not test-backed; otherwise a dict describing the result, e.g.
+             {"tested": True, "passed": 2, "total": 2, "allPass": True, "nonePass": False}.
+    """
     if not crit.get("tests"):
-        return None
+        return None                                       # not a test-backed criterion
     if not has_evidence:
-        return {"tested": False, "noEvidence": True, "matched": 0}
+        return {"tested": False, "noEvidence": True, "matched": 0}   # nothing ran yet
     if not matched:
-        return {"tested": False, "matched": 0}
-    npass = sum(1 for n in matched if results[n])
+        return {"tested": False, "matched": 0}            # no test names lined up with this criterion
+    npass = sum(1 for n in matched if results[n])         # how many of its tests passed
     total = len(matched)
     return {
         "tested": True,
@@ -281,6 +397,9 @@ def criterion_auto(crit, matched, results, has_evidence):
         "allPass": npass == total,
         "nonePass": npass == 0,
     }
+
+
+# (criterion_status, below, turns the raw result above into a short status word the UI colors.)
 
 
 def criterion_status(crit, auto, grade):
@@ -309,31 +428,55 @@ def criterion_status(crit, auto, grade):
 
 
 def _norm_label(s):
-    """Normalize a column/criterion label for matching: lowercase, drop a trailing ' - …' or ' (…' qualifier."""
+    """Tidy up a column/criterion name so two ways of writing it can be compared.
+
+    Lower-cases it and drops anything after a " - " or " (" qualifier, so "Question 1 - Plan"
+    and "question 1" both become "question 1".
+
+    s  a label/header string (or None).
+    Returns: the simplified string.
+    """
     s = (s or "").strip().lower()
     for sep in (" - ", " ("):
         if sep in s:
-            s = s.split(sep, 1)[0].strip()
+            s = s.split(sep, 1)[0].strip()   # keep only the part before the qualifier
     return s
 
 
 def _grade_for(crit, report_items, idx):
-    """Recorded grade for a criterion: by `id` first (the documented join key), then by label,
-    else positional (legacy fallback). CSV headers like `Q1 (/5)` normalize to the criterion id,
-    so the join follows the column's *meaning* rather than its position whenever the header names it."""
+    """Find the recorded score for one rubric criterion, from the CSV's columns.
+
+    We try three ways, best first:
+      1. match the CSV column whose name equals the criterion's id (the intended way),
+      2. else match the column whose name equals the criterion's label,
+      3. else just use the column in the same position (a last-resort fallback).
+
+    crit          one rubric criterion.
+    report_items  the CSV's item columns for this student: [{"label", "value"}, ...].
+    idx           this criterion's position in the rubric (used by fallback #3).
+    Returns: the recorded value (a string), or None if there's nothing to match.
+    """
     if not report_items:
         return None
-    for key in (crit.get("id"), crit.get("label")):  # id is the intended join key; label is a fallback
+    # Try the id first, then the label — whichever names a CSV column wins.
+    for key in (crit.get("id"), crit.get("label")):
         want = _norm_label(key)
         if want:
             for it in report_items:
                 if _norm_label(it.get("label")) == want:
                     return it.get("value")
+    # Fallback: same position, if that column exists.
     return report_items[idx]["value"] if idx < len(report_items) else None
 
 
 def _as_number(value):
-    """Parse a recorded grade/total cell to a float, or None if it isn't numeric (blank, '—', '❓')."""
+    """Turn a grade cell into a number, or None if it isn't one.
+
+    Recorded cells can be blank or symbols like "—" / "❓"; those return None instead of crashing.
+
+    value  the cell text (any type).
+    Returns: a float, or None if it can't be read as a number.
+    """
     try:
         return float(str(value).strip())
     except (TypeError, ValueError):
@@ -341,52 +484,88 @@ def _as_number(value):
 
 
 def criterion_flag(crit, auto, grade):
-    """Flag a recorded grade that contradicts the test evidence (None when consistent / not checkable).
+    """Catch a recorded score that disagrees with what the tests show (a "double-check me" warning).
 
-    Fires only for test-backed criteria that have a numeric grade and real test evidence. Type-aware:
-    a `quality` criterion legitimately scores below max when its tests pass (the efficiency tier is
-    human/agent judgment), so that is never flagged — only strong contradictions are.
+    This is a safety net: if a grade was entered that doesn't match the test results, we surface a ⚠
+    so a human looks again. It only fires when we have something solid to compare against (a numeric
+    grade AND real test evidence). It's deliberately gentle for "quality" criteria, because those can
+    score below full marks for good reasons (a human judges efficiency), so we don't flag those.
+
+    crit   one rubric criterion.
+    auto   the test result from criterion_auto (or None).
+    grade  the recorded score for this criterion.
+    Returns: None if everything's consistent, else {"kind", "message"} describing the mismatch.
     """
     if not auto or not auto.get("tested"):
-        return None
+        return None                                   # no test evidence to compare against
     gn = _as_number(grade)
     if gn is None:
-        return None
+        return None                                   # no numeric grade to compare
     points = crit.get("points") or []
-    mx = max(points) if points else None
+    mx = max(points) if points else None              # the full-marks value for this criterion
     passed, total = auto.get("passed", 0), auto.get("total", 0)
+    # Full marks recorded, but not every test passed → suspicious.
     if mx is not None and gn >= mx and not auto.get("allPass"):
         return {"kind": "full-marks-failing", "message": f"Full marks but only {passed}/{total} mapped tests pass"}
+    # A pure "test" criterion scored 0, but every test passed → suspicious.
     if crit.get("type") == "test" and gn <= 0 and auto.get("allPass"):
         return {"kind": "zero-all-pass", "message": f"0 recorded but all {total} mapped tests pass"}
+    # Credit given on a non-"test" criterion, but none of its tests passed → suspicious.
     if crit.get("type") != "test" and gn > 0 and auto.get("nonePass"):
         return {"kind": "credit-none-pass", "message": f"Credit recorded but 0/{total} mapped tests pass"}
     return None
 
 
-# Grade source-of-truth hierarchy (see app/TODO_4.md #3).
-#   The AI grading agent (agents/cse212_grading_agent) OVERWRITES class-report.csv + test_evaluation.md,
-#   so "AI-graded results" and the parsed CSV are the SAME artifact — there is no separate AI code path
-#   to wire. What survives from the hierarchy is the cross-check the agent was meant to enable: compare
-#   the recorded grade against the test evidence and flag contradictions (criterion_flag above +
-#   student_review_flags below). loaded_report() (parsed class-report.csv) is the recorded grade; the
-#   raw CSV is the last-resort fallback. If a DISTINCT AI artifact is ever wanted (provenance, or an
-#   AI-vs-recorded diff), add it behind a single grade-source seam here rather than threading a second
-#   source through build_criteria.
-def build_criteria(rubric, results, has_evidence, report_items):
-    """One status record per rubric criterion, joining auto-status and CSV grade (by label, else positional)."""
-    crits = (rubric or {}).get("criteria", [])
-    # Assign each result test to the criterion with the longest matching prefix (most specific),
-    # so overlapping prefixes never double-count.
-    prefixes = [(i, p) for i, c in enumerate(crits) for p in (c.get("tests") or [])]
+def assign_tests_to_criteria(crits, results):
+    """Decide which test belongs to which rubric criterion.
+
+    Some criteria list test-name prefixes — e.g. the "Rotate Right" criterion owns any test whose
+    name starts with "TestRotateRight". A single test name could match more than one prefix, so we
+    give it to the criterion with the LONGEST matching prefix (the most specific one). That way a
+    test is never counted under two criteria.
+
+    crits    the list of rubric criteria.
+    results  {test name: passed?} from the evidence file.
+    Returns: {criterion index: [test names that belong to it]}.
+    """
     assigned = {i: [] for i in range(len(crits))}
     for name in results:
-        best = None  # (prefix_len, idx)
-        for i, p in prefixes:
-            if name.startswith(p) and (best is None or len(p) > best[0]):
-                best = (len(p), i)
-        if best is not None:
-            assigned[best[1]].append(name)
+        best_index = None
+        best_len = -1
+        # Compare this test name to every prefix of every criterion, and keep the longest match.
+        for i, crit in enumerate(crits):
+            for prefix in (crit.get("tests") or []):
+                if name.startswith(prefix) and len(prefix) > best_len:
+                    best_len = len(prefix)
+                    best_index = i
+        if best_index is not None:
+            assigned[best_index].append(name)
+    return assigned
+
+
+# Where grades come from: the AI grading agent OVERWRITES class-report.csv + test_evaluation.md, so
+# "AI-graded" results and the parsed CSV are the SAME file — there's no separate AI source to read.
+# What we keep from that idea is the cross-check it was meant to enable: compare each recorded grade
+# against the test evidence and flag any contradiction (criterion_flag above + student_review_flags
+# below). load_report() (the parsed CSV) is the recorded grade. If a distinct AI artifact is ever
+# wanted, add it at one spot here rather than threading a second source through build_criteria.
+def build_criteria(rubric, results, has_evidence, report_items):
+    """Build one status record per rubric criterion (score + auto-status + any warning flag).
+
+    This fills the per-criterion columns in the dashboard. For each criterion it gathers: the
+    recorded grade (_grade_for), the auto test result (criterion_auto), a short status word
+    (criterion_status), and a "double-check me" flag if the grade disagrees with the tests
+    (criterion_flag).
+
+    rubric        the week's rubric (or None).
+    results       {test name: passed?} from the evidence file.
+    has_evidence  whether a results file exists.
+    report_items  the recorded CSV item columns for this student (or None).
+    Returns: a list of dicts, one per criterion, ready to send to the browser.
+    """
+    crits = (rubric or {}).get("criteria", [])
+    # Work out which tests belong to which criterion (see the helper above).
+    assigned = assign_tests_to_criteria(crits, results)
     out = []
     for idx, crit in enumerate(crits):
         grade = _grade_for(crit, report_items, idx)
@@ -408,7 +587,14 @@ def build_criteria(rubric, results, has_evidence, report_items):
 
 
 def rubric_meta(rubric):
-    """The slice of a week's rubric the UI needs to draw columns + tooltips."""
+    """Trim a week's rubric down to just the parts the browser needs to draw columns and tooltips.
+
+    The full rubric in rubrics.json has extra detail; the browser only needs labels, point values,
+    rating descriptions, etc. This returns that smaller, display-ready version.
+
+    rubric  the week's rubric (or None).
+    Returns: a dict for the UI, or None if there's no rubric.
+    """
     if not rubric:
         return None
     return {
@@ -436,8 +622,28 @@ def rubric_meta(rubric):
 
 
 def scan_student(stu_dir, rubric):
+    """Look at one student's folder and work out their status for the week.
+
+    This is the core "what happened with this student?" function. It checks whether they submitted
+    (is there a .sln file?), whether it compiled (is there a results file?), and how the tests went,
+    and boils all that down to a single `state` word the dashboard colors.
+
+    The possible states:
+      no-submission  no .sln file — they didn't submit.
+      no-compile     submitted, but no results file — their code didn't build.
+      not-pushed     only 1 commit — they never pushed their real work.
+      built          console week that ran — needs a human to compare the printout.
+      failing        some tests failed.
+      pass           tests ran and at least one passed, none failed.
+      tested         tests ran but there were no pass/fail lines to count.
+      submitted      written week — there's nothing to run; graded from their document.
+
+    stu_dir  the student's folder (a Path).
+    rubric   the week's rubric (tells us the verification style).
+    Returns: a dict of status fields (hasSln, hasEvidence, commits, passed, failed, results, state).
+    """
     verification = (rubric or {}).get("verification", "nunit")
-    has_sln = any(stu_dir.glob("*.sln"))
+    has_sln = any(stu_dir.glob("*.sln"))   # a .sln file means "they submitted something"
 
     if verification == "written":
         # Pure written-response week: nothing compiles or runs; graded from the response doc.
@@ -449,19 +655,22 @@ def scan_student(stu_dir, rubric):
             "passed": 0,
             "failed": 0,
             "results": {},
+            # They "submitted" if there's a .sln, otherwise there's nothing here.
             "state": "submitted" if has_sln else "no-submission",
         }
 
     evidence = evidence_path(stu_dir, verification)
     has_ev = evidence.exists()
+    # Read the results file if it exists; otherwise use empty counts.
     info = parse_evidence(evidence) if has_ev else {"passed": 0, "failed": 0, "commits": None, "results": {}}
 
+    # Decide the single status word, checking the most important things first.
     if not has_sln:
-        state = "no-submission"
+        state = "no-submission"            # nothing submitted
     elif not has_ev:
-        state = "no-compile"
+        state = "no-compile"              # submitted but produced no results file
     elif info["commits"] == 1:
-        state = "not-pushed"
+        state = "not-pushed"             # only the starter commit — real work wasn't pushed
     elif verification == "console":
         # Console output isn't self-grading (no per-test pass/fail) — built, needs review.
         state = "built"
@@ -470,7 +679,7 @@ def scan_student(stu_dir, rubric):
     elif info["passed"] > 0:
         state = "pass"
     else:
-        state = "tested"
+        state = "tested"                 # ran, but nothing counted as pass or fail
 
     return {
         "hasSln": has_sln,
@@ -495,35 +704,58 @@ STATE_REVIEW_PHRASE = {
 
 
 def student_review_flags(graded, total, state, criteria):
-    """Top-level 'review this grade' reasons: a graded-but-not-really-submitted state plus every
-    per-criterion contradiction (criterion_flag). Empty list when the grade matches the evidence."""
+    """Collect all the "double-check this grade" reasons for one student.
+
+    Two kinds of reason:
+      1. A score was given even though the work wasn't really submitted/pushed/compiling
+         (see STATE_REVIEW_PHRASE above).
+      2. Any per-criterion mismatch found by criterion_flag.
+
+    graded    whether this student has a recorded grade.
+    total     their recorded total score.
+    state     their status word from scan_student.
+    criteria  their per-criterion records from build_criteria.
+    Returns: a list of plain-English warning strings (empty when nothing looks wrong).
+    """
     flags = []
     total_num = _as_number(total)
+    # Reason 1: a real score on work that wasn't actually submitted/pushed/compiling.
     if graded and total_num and total_num > 0 and state in STATE_REVIEW_PHRASE:
         flags.append(f"Scored {total} but {STATE_REVIEW_PHRASE[state]}")
+    # Reason 2: any criterion whose grade disagreed with its tests.
     for c in criteria or []:
         if c.get("flag"):
             flags.append(f"{c['label']}: {c['flag']['message']}")
     return flags
 
 
+# =====================================================================================
+# WEB ADDRESSES (routes). Each function below is reachable at the URL in its @app.route.
+# The two plain pages serve HTML; everything under /api/ returns JSON for the browser's JS.
+# =====================================================================================
+
+
 @app.route("/")
 def index():
+    """Serve the main dashboard page (the HTML shell; its data is fetched later by app.js)."""
     return render_template("index.html", active_page="dashboard")
 
 
 @app.route("/admin")
 def admin():
+    """Serve the admin page (semester/roster settings, scaffold, storage cleanup)."""
     return render_template("admin.html", active_page="admin")
 
 
 @app.route("/api/config")
 def api_config():
+    """Send config.json to the browser (it fills the week and section dropdowns)."""
     return jsonify(load_config())
 
 
 @app.route("/api/rubric")
 def api_rubric():
+    """Send one week's rubric to the browser. Needs ?week=NN. Returns {exists:False} if none."""
     week = request.args.get("week")
     if not week:
         abort(400, "week is required")
@@ -535,11 +767,18 @@ def api_rubric():
 
 @app.route("/api/status")
 def api_status():
+    """The main dashboard data: scan one section/week and return every student's status + a summary.
+
+    Called when you pick a week and a section. Needs ?week=NN&roster=slug. For each student folder it
+    runs scan_student, joins on any recorded grade, builds the per-criterion records, and adds the
+    review flags. Returns one big JSON object the dashboard table is drawn from.
+    """
     cfg = load_config()
     week = request.args.get("week")
     slug = request.args.get("roster")
     if not week or not slug:
         abort(400, "week and roster are required")
+    # Only accept a week+section that actually exist in config (don't trust raw URL input).
     if not valid_selection(cfg, week, slug):
         abort(400, "Unknown week or roster.")
 
@@ -547,15 +786,17 @@ def api_status():
     meta = rubric_meta(rubric)
     folder = week_folder(cfg, week, slug)
     if not folder.exists():
+        # The section hasn't been cloned/scaffolded yet — return an empty-but-valid answer.
         return jsonify(
             {"exists": False, "folder": folder.name, "students": [], "summary": {}, "rubric": meta}
         )
 
-    report = load_report(folder)
+    report = load_report(folder)   # recorded grades (may be empty if not graded yet)
     students = []
+    # Go through each student subfolder in alphabetical order.
     for entry in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
         if not entry.is_dir():
-            continue
+            continue                # skip the report files sitting in the section folder
         record = scan_student(entry, rubric)
         rep = report.get(entry.name)
         record["name"] = entry.name
@@ -592,6 +833,11 @@ def api_status():
 
 @app.route("/api/student")
 def api_student():
+    """All the detail for ONE student (shown in the slide-out drawer).
+
+    Needs ?week=NN&roster=slug&name=Folder. Returns their scan status, per-criterion breakdown,
+    recorded grade, review flags, their evaluation notes, and the raw text of their results file.
+    """
     cfg = load_config()
     week = request.args.get("week")
     slug = request.args.get("roster")
@@ -600,6 +846,8 @@ def api_student():
         abort(400, "week, roster and name are required")
     if not valid_selection(cfg, week, slug):
         abort(400, "Unknown week or roster.")
+    # Safety: the name becomes part of a file path, so reject anything that could climb out of the
+    # folder (slashes or "..") — otherwise a crafted name could read files elsewhere on disk.
     if "/" in name or "\\" in name or ".." in name:
         abort(400, "Invalid student name.")
 
@@ -640,6 +888,11 @@ def api_student():
 
 @app.route("/api/report")
 def api_report():
+    """Send the raw text of a section's report file for the in-app viewers.
+
+    Needs ?week=NN&roster=slug and optionally ?kind=csv (the gradebook) or ?kind=md (the notes).
+    Returns {exists:False} if that file hasn't been written yet.
+    """
     cfg = load_config()
     week = request.args.get("week")
     slug = request.args.get("roster")
@@ -649,6 +902,7 @@ def api_report():
     if not valid_selection(cfg, week, slug):
         abort(400, "Unknown week or roster.")
     folder = week_folder(cfg, week, slug)
+    # kind "csv" -> the gradebook; anything else -> the markdown notes.
     fname = "class-report.csv" if kind == "csv" else "test_evaluation.md"
     path = folder / fname
     if not path.exists():
@@ -684,8 +938,19 @@ def folder_shape(folder):
 
 
 def validate_roster_lines(lines):
-    """Core validator over raw CSV lines (no file I/O), so it can check both saved files and
-    unsaved editor text. Returns {rows, summary, dominantShape, dominantLabel}."""
+    """Check a roster's lines for problems and report them, line by line.
+
+    Works on plain text lines (not a file), so it can check both a saved CSV and what someone is
+    typing in the admin editor. It runs in two passes:
+      Pass 1: check each line on its own (right number of columns? duplicate? valid GitHub name?)
+              and tally up the folder-name shapes seen.
+      Pass 2: now that we know the file's usual shape, warn about any line that breaks the pattern,
+              then label each line error / warning / ok.
+
+    lines  the roster text split into a list of lines.
+    Returns: {rows: [...per line...], summary: {total, errors, warnings, ok},
+              dominantShape, dominantLabel}.
+    """
     out = {"rows": [], "summary": {"total": 0, "errors": 0, "warnings": 0, "ok": 0}}
     seen_folder = {}  # lower-cased folder -> first line it appeared on
     seen_github = {}  # lower-cased github -> first line it appeared on
@@ -750,18 +1015,32 @@ def validate_roster_lines(lines):
     out["dominantShape"] = dominant
     out["dominantLabel"] = SHAPE_LABEL.get(dominant)
 
-    # Pass 2 — score folder style against the file's own convention, then finalize each row.
+    # Pass 2 — now that we know the file's dominant shape, score each row's folder style and finalize.
     for r in pending:
         if r["folder"]:
             if r["shape"] == "other":
                 r["warnings"].append("Folder name has an unexpected shape (not PascalCase or underscore-separated).")
             elif dominant and r["shape"] != dominant:
                 r["warnings"].append(f"Folder style differs from the rest of this roster (mostly {SHAPE_LABEL[dominant]}).")
-        del r["shape"]
-        r["level"] = "error" if r["errors"] else ("warning" if r["warnings"] else "ok")
+        del r["shape"]   # an internal helper field — don't send it out
+
+        # A row's level is the worst thing it has: error beats warning beats ok.
+        if r["errors"]:
+            r["level"] = "error"
+        elif r["warnings"]:
+            r["level"] = "warning"
+        else:
+            r["level"] = "ok"
+
         out["rows"].append(r)
         out["summary"]["total"] += 1
-        out["summary"][{"error": "errors", "warning": "warnings", "ok": "ok"}[r["level"]]] += 1
+        # Add one to the matching running total.
+        if r["level"] == "error":
+            out["summary"]["errors"] += 1
+        elif r["level"] == "warning":
+            out["summary"]["warnings"] += 1
+        else:
+            out["summary"]["ok"] += 1
     return out
 
 
@@ -784,6 +1063,7 @@ def validate_roster(cfg, slug):
 
 @app.route("/api/roster")
 def api_roster():
+    """Validate one section's roster CSV and return the per-line results (the "Check roster" panel)."""
     cfg = load_config()
     slug = request.args.get("roster")
     if not slug:
@@ -856,6 +1136,14 @@ def backup_then_write(path, content):
 
 
 def admin_snapshot(cfg):
+    """Gather everything the Admin page shows in one dict.
+
+    That's: the GitHub org (and whether it matches the org hardcoded in getRepos.sh), the semester
+    prefix (graded), the semesters already on disk, and a summary of each section's roster.
+
+    cfg  the loaded config.json.
+    Returns: a dict the admin page renders from.
+    """
     cfg_org = cfg.get("org")
     sorg = script_org(cfg)
     rosters = []
@@ -876,16 +1164,19 @@ def admin_snapshot(cfg):
 
 
 def write_config(cfg):
+    """Save config.json back to disk (making a timestamped .bak of the old one first)."""
     backup_then_write(CONFIG_PATH, json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
 
 
 @app.route("/api/admin")
 def api_admin():
+    """Send the Admin page everything it shows (see admin_snapshot)."""
     return jsonify(admin_snapshot(load_config()))
 
 
 @app.route("/api/admin/semester", methods=["POST"])
 def api_admin_semester():
+    """Change the active semester prefix (e.g. s26 -> f26). Rejects values that would break paths."""
     data = request.get_json(silent=True) or {}
     check = validate_prefix(data.get("value"))
     if check["level"] == "error":
@@ -898,6 +1189,7 @@ def api_admin_semester():
 
 @app.route("/api/admin/roster-content")
 def api_admin_roster_content():
+    """Send the raw text of one roster CSV so the admin editor can show it. Needs ?roster=slug."""
     cfg = load_config()
     slug = request.args.get("roster")
     roster = next((r for r in cfg.get("rosters", []) if r["slug"] == slug), None)
@@ -913,6 +1205,10 @@ def api_admin_roster_content():
 
 @app.route("/api/admin/roster-content", methods=["POST"])
 def api_admin_save_roster():
+    """Save edited roster text back to its CSV. Refuses to save if it has structural errors.
+
+    Validates first (so a broken roster can't be saved), backs up the old file, then writes.
+    """
     cfg = load_config()
     data = request.get_json(silent=True) or {}
     slug = data.get("roster")
@@ -931,6 +1227,11 @@ def api_admin_save_roster():
 
 @app.route("/api/admin/roster-add", methods=["POST"])
 def api_admin_roster_add():
+    """Add a brand-new section: create its CSV file and register it in config.json.
+
+    Checks the slug/filename are safe and not already used, validates any starting content, writes
+    the CSV (with backup), then adds the section to config so it appears in the dropdowns.
+    """
     cfg = load_config()
     data = request.get_json(silent=True) or {}
     label = (data.get("label") or "").strip()
@@ -985,10 +1286,9 @@ def api_admin_scaffold():
     rc, lines = run_script_blocking(script, [check["value"], roster["csv"], *weeks], REPO_ROOT, bash_exe)
     if rc != 0:
         return err("Scaffold failed: " + (" · ".join(lines[-3:]) if lines else "see server logs"), 500)
+    # The script prints "created <folder>" / "exists <folder>" lines; split them into two lists.
     created = [ln[len("created "):] for ln in lines if ln.startswith("created ")]
     existing = [ln[len("exists "):] for ln in lines if ln.startswith("exists ")]
-    if created:
-        invalidate_grading_inventory()  # new folders should appear in the next scan immediately
     return jsonify({
         "scaffolded": True, "prefix": check["value"], "roster": roster["slug"],
         "created": created, "existing": existing,
@@ -1000,88 +1300,86 @@ def api_admin_scaffold():
 # only direct children of grading/, and never the active semester. ---
 
 def dir_size(path):
-    """Total bytes of all files under path (recursive), via os.scandir so each entry is stat'd
-    once during iteration — noticeably faster than os.walk + getsize over many tiny git objects."""
+    """Add up the size (in bytes) of every file inside a folder, including all subfolders.
+
+    Used by the storage page to show how big each semester's clones are. We walk the whole tree and
+    sum the file sizes; any file we can't read (locked/missing) is skipped instead of crashing.
+
+    path  the folder to measure.
+    Returns: total size in bytes.
+    """
     total = 0
-    try:
-        with os.scandir(path) as it:
-            for entry in it:
-                try:
-                    if entry.is_dir(follow_symlinks=False):
-                        total += dir_size(entry.path)
-                    else:
-                        total += entry.stat(follow_symlinks=False).st_size
-                except OSError:
-                    pass
-    except OSError:
-        pass
+    # os.walk visits the folder and every subfolder, giving us the files in each.
+    for root, _dirs, files in os.walk(path):
+        for fname in files:
+            try:
+                total += os.path.getsize(os.path.join(root, fname))
+            except OSError:
+                pass   # skip a file we can't stat
     return total
 
 
-# The grading/ size walk is O(all files) (~seconds over a semester of git clones), so cache it
-# briefly: a disk-usage estimate doesn't need to be live, and repeat "Scan storage" clicks become
-# instant. Any code path that adds/removes grading/ folders calls invalidate_grading_inventory().
-_GRADING_INV_CACHE = {"key": None, "ts": 0.0, "data": None}
-_GRADING_INV_TTL = 30  # seconds
+def grading_inventory(cfg):
+    """List the folders inside grading/, grouped by semester, with how big each one is.
 
+    Powers the storage-cleanup page. For each folder like "s26-prove-01-kay_roster" we read its
+    semester prefix ("s26"), measure its size, and group folders by semester. The active semester is
+    marked so the UI can protect it from being deleted.
 
-def invalidate_grading_inventory():
-    _GRADING_INV_CACHE.update(key=None, ts=0.0, data=None)
+    (Note: this re-walks the folders every time it's called. That's a little slower than caching, but
+    much simpler — and the storage page is opened rarely, so the cost doesn't matter.)
 
-
-def grading_inventory(cfg, max_age=_GRADING_INV_TTL):
-    """List grading/ subfolders grouped by semester prefix, with sizes; flag the active semester.
-    Cached for `max_age` seconds (pass 0 to force a fresh walk)."""
+    cfg  the loaded config.json.
+    Returns: {activePrefix, totalBytes, groups: [{prefix, active, totalBytes, folders: [...]}, ...]},
+             with the active semester first, then the others, then anything unrecognized.
+    """
     gdir = grading_dir(cfg)
     active = cfg.get("semesterPrefix")
-    key = (str(gdir), active)
-    now = time.time()
-    if (
-        max_age
-        and _GRADING_INV_CACHE["data"] is not None
-        and _GRADING_INV_CACHE["key"] == key
-        and now - _GRADING_INV_CACHE["ts"] < max_age
-    ):
-        return _GRADING_INV_CACHE["data"]
     groups = {}
     total = 0
     if gdir.exists():
         for p in sorted(gdir.iterdir(), key=lambda x: x.name.lower()):
             if not p.is_dir():
                 continue
+            # The semester prefix is the start of the folder name ("s26-prove-01-..." -> "s26").
             m = SEMESTER_FROM_FOLDER_RE.match(p.name)
             prefix = m.group(1) if m else "(unrecognized)"
             size = dir_size(p)
             total += size
             try:
-                items = sum(1 for _ in p.iterdir())
+                items = sum(1 for _ in p.iterdir())   # how many things are directly inside
             except OSError:
                 items = 0
-            g = groups.setdefault(
+            # Start this prefix's group the first time we see it, then add this folder to it.
+            group = groups.setdefault(
                 prefix, {"prefix": prefix, "active": prefix == active, "totalBytes": 0, "folders": []}
             )
-            g["folders"].append({"name": p.name, "sizeBytes": size, "itemCount": items})
-            g["totalBytes"] += size
+            group["folders"].append({"name": p.name, "sizeBytes": size, "itemCount": items})
+            group["totalBytes"] += size
 
-    def sort_key(g):
-        if g["active"]:
-            return (0, g["prefix"])
-        if g["prefix"] == "(unrecognized)":
-            return (2, g["prefix"])
-        return (1, g["prefix"])
+    def sort_key(group):
+        """Sort order: the active semester first (0), normal ones next (1), unrecognized last (2)."""
+        if group["active"]:
+            return (0, group["prefix"])
+        if group["prefix"] == "(unrecognized)":
+            return (2, group["prefix"])
+        return (1, group["prefix"])
 
-    result = {"activePrefix": active, "totalBytes": total, "groups": sorted(groups.values(), key=sort_key)}
-    _GRADING_INV_CACHE.update(key=key, ts=now, data=result)
-    return result
+    return {"activePrefix": active, "totalBytes": total, "groups": sorted(groups.values(), key=sort_key)}
 
 
 def folder_prefix(name):
+    """Get the semester prefix from a grading folder name ("s26-prove-01-kay" -> "s26").
+
+    Returns "(unrecognized)" if the name doesn't follow the expected shape.
+    """
     m = SEMESTER_FROM_FOLDER_RE.match(name)
     return m.group(1) if m else "(unrecognized)"
 
 
 @app.route("/api/admin/grading")
 def api_admin_grading():
+    """Send the storage-cleanup page its inventory of the grading/ folders (see grading_inventory)."""
     return jsonify(grading_inventory(load_config()))
 
 
@@ -1117,13 +1415,12 @@ def api_admin_cleanup():
             continue
         deleted.append({"name": name, "freedBytes": size})
         total_freed += size
-    if deleted:
-        invalidate_grading_inventory()  # deleted folders must vanish from the next scan immediately
     return jsonify({"deleted": deleted, "blocked": blocked, "errors": errors, "totalFreed": total_freed})
 
 
 @app.route("/api/admin/roster-remove", methods=["POST"])
 def api_admin_roster_remove():
+    """Remove a section from config.json. (The CSV file is left on disk on purpose, just in case.)"""
     cfg = load_config()
     data = request.get_json(silent=True) or {}
     slug = data.get("roster")
@@ -1165,17 +1462,30 @@ def valid_selection(cfg, week, slug):
 
 
 def job_payload(job, since=0):
+    """Package a background job's current state for the browser, plus whether anything is running.
+
+    job    the Job to report on.
+    since  how many output lines the browser already has (only newer lines are sent).
+    Returns: the job snapshot dict with an extra "busy" flag.
+    """
     snap = job.snapshot(since)
     snap["busy"] = RUNNER.is_busy()
     return snap
 
 
 def err(message, code):
+    """Shortcut to return a JSON error with an HTTP status code, e.g. return err("Nope.", 400)."""
     return jsonify({"error": message}), code
 
 
 @app.route("/api/run", methods=["POST"])
 def api_run():
+    """Start a whole-section action in the background: "sync" (clone/update) or "build" (build+test).
+
+    The browser POSTs {action, week, roster, force?}. We pick the right bash script, check the
+    selection is valid and Git Bash is usable, then hand it to the JobRunner. The response is a job
+    snapshot the browser then polls for live output. Returns 409 if a job is already running.
+    """
     cfg = load_config()
     data = request.get_json(silent=True) or {}
     action = data.get("action")
@@ -1311,6 +1621,11 @@ def api_student_action():
 
 @app.route("/api/job/<job_id>")
 def api_job(job_id):
+    """The poll endpoint: return a job's latest state and any new output lines.
+
+    The browser calls this repeatedly while a job runs, passing ?since=N so it only gets lines it
+    hasn't seen yet. Returns 404 if the job id is unknown (e.g. the server restarted).
+    """
     job = RUNNER.get(job_id)
     if job is None:
         return jsonify({"exists": False, "id": job_id}), 404
@@ -1322,6 +1637,7 @@ def api_job(job_id):
 
 @app.route("/api/run/current")
 def api_run_current():
+    """Return the most recent job, so the console can re-attach after a page reload. None if there is none."""
     job = RUNNER.current
     if job is None:
         return jsonify({"exists": False})
@@ -1332,11 +1648,16 @@ def api_run_current():
 
 @app.route("/api/run/stop", methods=["POST"])
 def api_run_stop():
+    """Stop the running job (the Stop button). POST {jobId}. Returns {stopped: True/False}."""
     data = request.get_json(silent=True) or {}
     job_id = data.get("jobId")
     ok = RUNNER.stop(job_id) if job_id else False
     return jsonify({"stopped": ok})
 
 
+# Start the local web server when you run `python app/app.py`.
+#   host 127.0.0.1 = your machine only (not shared on the network).
+#   debug=True     = auto-reload on code changes and show errors in the browser.
+#   threaded=True  = handle more than one request at a time (needed so polling works during a job).
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=True, threaded=True)

@@ -1,4 +1,8 @@
 #!/bin/bash
+# showTests.sh — print each student's commit count, git log, and test.out to the terminal.
+# A command-line way to eyeball a whole section's results (the dashboard is the friendlier version).
+# INPUTS: $1 = the grading folder; $2 = optional mode ("4" or "pause") for extra per-student detail.
+# Note: this one is interactive (it waits for Enter) and is meant to be run by hand, not by the app.
 dir=$1
 unameOut="$(uname -s)"
 case "${unameOut}" in

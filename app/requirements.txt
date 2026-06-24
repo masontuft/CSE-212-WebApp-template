@@ -1,1 +1,4 @@
+# Python packages this app needs. Install with:  pip install -r app/requirements.txt
+# Flask is the small web framework that runs the dashboard. That's the only dependency — everything
+# else (reading files, running scripts) uses Python's built-in library.
 Flask>=3.0

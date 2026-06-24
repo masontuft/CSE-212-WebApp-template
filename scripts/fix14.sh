@@ -1,4 +1,7 @@
 #!/bin/bash
+# fix14.sh — copy the final project's teacher test file into every student's PlaylistTests project.
+# Same idea as fix4.sh, for the final project (overlays assignment-templates/final/TeacherFunctionalTests.cs).
+# INPUT: $1 = the grading folder, e.g. grading/s26-prove-14-kay_roster
 
 
 dir=$1
