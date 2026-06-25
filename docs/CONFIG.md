@@ -25,6 +25,10 @@ Here's the sample config with each key explained:
   // to a full path only if auto-detect picks the wrong one. See resolve_bash() in app/app.py.
   "bashPath": null,
 
+  // Which git to use for per-student clone/pull. null = auto-detect (prefers Git for Windows so it
+  // reuses your SSH keys). Set a full path only if auto-detect picks the wrong one. See resolve_git().
+  "gitPath": null,
+
   // WHERE THE DATA LIVES. null = this repo itself (self-contained — the bundled sample just works).
   // Set it to an ABSOLUTE path to point the app at a different checkout that holds the real student
   // folders (e.g. a prove-solutions clone), without moving the app. Read once at startup, so changing

@@ -5,6 +5,7 @@
   "scriptsDir": "scripts",
   "rostersDir": "rosters",
   "bashPath": null,
+  "gitPath": null,
   "dataRoot": null,
   "rosters": [
     {

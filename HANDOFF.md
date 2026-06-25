@@ -11,8 +11,8 @@ This document is self-contained. Read it top to bottom before changing code.
 
 ## 1. Run it (5 minutes)
 
-**Prereqs:** Python 3.10+, .NET SDK 6+ (`dotnet` on PATH — only needed for real build/test, not the
-demo), Git. On Windows the bash scripts require **Git Bash** (`C:\Program Files\Git\bin\bash.exe`),
+**Prereqs:** Python 3.10+, .NET 10 SDK (`dotnet` on PATH — only needed for real build/test, not the
+demo; student projects target `net10.0`), Git. On Windows the bash scripts require **Git Bash** (`C:\Program Files\Git\bin\bash.exe`),
 not WSL.
 
 ```bash
@@ -66,7 +66,7 @@ grading/<prefix>-prove-<NN>-<rosterSlug>/   e.g. grading/s26-prove-01-sample_ros
     test.out        present  => compiled    (absent => "does not compile")
                     contains "Total commits: N"  (N==1 => "changes not pushed")
                     lines "✅  Passed <Test> [..]" / "❌  Failed <Test> [..]" => per-test pass/fail
-  class-report.csv  <- ONE per section: Student, <one col per rubric item>, Total, Comment
+  class-report.csv  <- ONE per section: StudentName, <one col per rubric item (header = criterion id)>, Total, Comment
   test_evaluation.md<- ONE per section: rubric summary + a "## <StudentFolder>" notes block each
 ```
 

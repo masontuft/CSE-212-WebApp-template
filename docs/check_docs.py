@@ -49,7 +49,7 @@ def main():
             print("  -", p)
         return 1
 
-    print(f"All documented — {len(TARGETS)} Python files, every function has a docstring.")
+    print(f"All documented - {len(TARGETS)} Python files, every function has a docstring.")
     return 0
 
 

@@ -30,11 +30,12 @@ checkout holding the real student folders — no need to move the app. See `_res
 
 ## Docs
 
+- **[CLAUDE.md](CLAUDE.md)** — auto-read by the Claude Code CLI; orients the AI agent and tells it to brief the developer on first open.
 - **[ROADMAP.md](ROADMAP.md)** — status, decisions, and what's left.
 - **[HANDOFF.md](HANDOFF.md)** — integration guide (start here to add the AI grading agent).
 - **[app/PLAN.md](app/PLAN.md)** — full design narrative.
 - **[app/USAGE.md](app/USAGE.md)** — button-by-button user guide.
 
-> **Prereqs for real use:** Python 3.10+, .NET SDK 6+ (`dotnet` on PATH), Git. On Windows the
+> **Prereqs for real use:** Python 3.10+, .NET 10 SDK (`dotnet` on PATH; student projects target `net10.0`), Git. On Windows the
 > automation scripts require **Git Bash**, not WSL. Never commit real student data — `grading/` is
 > gitignored.

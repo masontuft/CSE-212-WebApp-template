@@ -25,6 +25,7 @@ import os
 import re
 import shutil
 import stat
+import sys
 import time
 from pathlib import Path
 
@@ -83,7 +84,10 @@ def force_rmtree(path):
     A normal folder-delete chokes on git's read-only files. This uses _rm_onexc to clear the
     read-only flag and retry, so the delete actually finishes. Used when removing student clones.
     """
-    shutil.rmtree(path, onexc=_rm_onexc)
+    # rmtree's retry-callback keyword was renamed: onexc (Python 3.12+) supersedes the older
+    # onerror (3.10/3.11). _rm_onexc ignores its third argument, so it's valid for both signatures.
+    kw = "onexc" if sys.version_info >= (3, 12) else "onerror"
+    shutil.rmtree(path, **{kw: _rm_onexc})
 
 # The scripts call `dotnet`, which is only on PATH under Git-for-Windows bash here —
 # NOT WSL's bash.exe (the first `bash` on PATH). Pin to a dotnet-capable bash; a
@@ -1657,7 +1661,9 @@ def api_run_stop():
 
 # Start the local web server when you run `python app/app.py`.
 #   host 127.0.0.1 = your machine only (not shared on the network).
-#   debug=True     = auto-reload on code changes and show errors in the browser.
+#   debug=True     = auto-reload on code changes and show errors in the browser. Safe to leave on
+#                    because the server is bound to 127.0.0.1 above — the debugger isn't reachable
+#                    off this machine. (A deliberate choice for a single-user local grading tool.)
 #   threaded=True  = handle more than one request at a time (needed so polling works during a job).
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=True, threaded=True)

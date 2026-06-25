@@ -1,37 +1,22 @@
-# CSE 212 Grading Dashboard
+# app/ — the grading dashboard (Flask)
 
-A small **local** web dashboard for the CSE 212 TA grading workflow. It shows, per week and
-section, who submitted, whose code compiles, whose tests pass, and what's been graded — and it can
-run the grading scripts (clone / pull / build / test) for you behind buttons.
+This folder is the whole web app: the Flask server (`app.py`), the background job runner
+(`jobs.py`), the page templates/static assets, and the two settings files (`config.json`,
+`rubrics.json`).
 
-It is **additive and read-mostly**: it reads the `grading/` folders at the repo root and only
-changes things by running the existing scripts or editing rosters (each with a `.bak` backup and a
-confirmation). It never edits the reference solutions or student code.
+**Setup and how to run live in the repo-root [README.md](../README.md)** (one `pip install`, one
+`python app/app.py`). They're not repeated here so they can't drift.
 
-## Run it
-
-From the **repo root**:
-
-```bash
-python -m venv .venv
-# Windows (PowerShell):  .\.venv\Scripts\Activate.ps1
-# macOS/Linux:           source .venv/bin/activate
-pip install -r app/requirements.txt
-python app/app.py
-```
-
-Then open <http://localhost:5000>. (Only **Flask** is required; see `requirements.txt`.)
+## What's in here
+- `app.py` — routes + the status scanner + grade/cross-check logic.
+- `jobs.py` — runs the bash scripts in the background and streams their output to the UI.
+- `config.json` — semester, rosters, weeks, `dataRoot`, bash/git paths. See [../docs/CONFIG.md](../docs/CONFIG.md).
+- `rubrics.json` — per-week verification style + scoring criteria (self-documenting `_schema` block).
+- `templates/`, `static/` — server-rendered pages + JS/CSS.
 
 ## Docs
-
 - **[USAGE.md](USAGE.md)** — full user guide: every page, button, and on-screen value explained.
 - **[PLAN.md](PLAN.md)** — design and feature roadmap.
-- **[../README.md](../README.md)** — the whole project and the end-to-end grading workflow.
+- **[../README.md](../README.md)** — setup + the whole project at a glance.
 - **[../NAMING.md](../NAMING.md)** — naming conventions the dashboard reads and validates.
-
-## Configuration
-
-Edit [`config.json`](config.json) to set the semester, rosters, and weeks. Paths are resolved
-relative to the repo root via these keys: `gradingDir` (`grading`), `scriptsDir` (`scripts`),
-`rostersDir` (`rosters`). The grading folder for a selection is
-`grading/<semesterPrefix>-prove-<week>-<rosterSlug>/`. The **Admin** page edits most of this for you.
+- **[../docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md)** & **[../docs/GLOSSARY.md](../docs/GLOSSARY.md)** — big picture + terms.
