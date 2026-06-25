@@ -1,0 +1,3 @@
+# Git hooks are executed directly by `sh`, so they must use LF line endings — a CRLF hook breaks on
+# macOS/Linux clones with "bad interpreter: /bin/sh^M". Force LF for everything under hooks/.
+hooks/* text eol=lf

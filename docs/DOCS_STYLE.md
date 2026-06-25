@@ -121,4 +121,23 @@ A file is "documented" when:
 - [ ] No jargon is left unexplained (or it links to the [GLOSSARY](GLOSSARY.md)).
 - [ ] `python -m py_compile` (Python) still passes and the app still behaves the same.
 
-The Phase 5 coverage script reports any file or function that still falls short.
+The coverage script reports any file or function that still falls short.
+
+## 7. How this is kept up automatically
+
+You shouldn't have to remember this standard — three things keep it in place as the project grows:
+
+1. **AI assistants apply it by default.** [`../CLAUDE.md`](../CLAUDE.md) (read automatically by the
+   Claude Code CLI every session) requires all new/changed code to follow this file and to run the
+   coverage checker before finishing. So code written with AI help arrives documented this way.
+2. **The checker finds files itself.** `docs/check_docs.py` auto-discovers every `.py` in the repo
+   (skipping build/cache folders), so a file you add later is checked with no list to update. Run it
+   any time from the repo root: `python docs/check_docs.py`.
+3. **A warn-only commit reminder.** `hooks/pre-commit` runs the checker at commit time and prints any
+   gaps — but never blocks the commit. Activate it once per clone:
+
+   ```
+   git config core.hooksPath hooks
+   ```
+
+   To make it *block* commits instead of just warning, change the hook's last line to `exit "$status"`.

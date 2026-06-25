@@ -1,0 +1,25 @@
+#!/bin/sh
+# Advisory documentation check (WARN-ONLY): runs the coverage checker and prints any gaps, but never
+# blocks the commit. The standard it reminds you of is docs/DOCS_STYLE.md.
+#
+# Activate once per clone (git hooks aren't installed automatically):
+#     git config core.hooksPath hooks
+#
+# Why warn-only: you get the reminder at commit time without the hook ever standing between you and a
+# commit. To make it BLOCK instead, change the last line to:  exit "$status"
+
+# Use python3 if a bare `python` isn't on PATH (covers macOS/Linux as well as Windows).
+PY=python
+command -v "$PY" >/dev/null 2>&1 || PY=python3
+
+"$PY" docs/check_docs.py
+status=$?
+
+if [ "$status" -ne 0 ]; then
+  echo ""
+  echo "WARNING: documentation gaps above (advisory only - your commit is NOT blocked)."
+  echo "         Please document new code per docs/DOCS_STYLE.md when you can."
+fi
+
+# Always succeed: this is a reminder, not a gate.
+exit 0

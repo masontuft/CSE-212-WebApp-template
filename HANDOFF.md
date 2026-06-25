@@ -127,3 +127,6 @@ properties make this low-risk:
    `grading/s26-prove-01-sample_roster/class-report.csv` + `test_evaluation.md` in the documented
    format, and that the dashboard reflects the new grades and raises no false cross-check flags.
 3. Never commit real student data: `git ls-files grading/` should list only the synthetic fixture.
+4. Keep new code documented to [`docs/DOCS_STYLE.md`](docs/DOCS_STYLE.md) (junior-dev plain language,
+   header + docstrings). Run `python docs/check_docs.py`; for a warn-only reminder at commit time,
+   activate the hook once: `git config core.hooksPath hooks`.

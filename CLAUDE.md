@@ -59,6 +59,24 @@ a button that grades a section and writes the two report files the dashboard alr
   `app/app.py`); don't hardcode paths or assume the data lives in this repo.
 - **Put new agent files in [`agents/`](agents/)** — the designated home.
 
+## Coding & documentation standard (applies to everything you write)
+
+This project is documented for newcomers. **All new or changed code must follow
+[`docs/DOCS_STYLE.md`](docs/DOCS_STYLE.md)**: a plain-language file header, a docstring on every
+function/class, a short `#` comment above any dense line, jargon glossed (or linked to
+[`docs/GLOSSARY.md`](docs/GLOSSARY.md)), and simple-over-clever code. Write as if the next reader is a
+junior developer who has never seen this codebase and doesn't know the course it grades.
+
+Before you finish any task that touched Python, **run the coverage checker and fix every gap it
+reports:**
+
+```
+python docs/check_docs.py
+```
+
+It auto-discovers every Python file, so files you add are checked automatically — there's no list to
+update. A warn-only git pre-commit hook runs the same check at commit time (see HANDOFF.md §6).
+
 ## Run / verify
 
 ```
