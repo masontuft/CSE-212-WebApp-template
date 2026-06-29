@@ -1,0 +1,55 @@
+# =====================================================================
+# EXAMPLE .gitignore for a CSE 212 grading DATA ROOT
+# =====================================================================
+#
+# What this is for:
+#   The dashboard can read student work from a separate folder (a "data
+#   root") instead of from this app repo. See "Running against real
+#   student data" in README.md, and _resolve_repo_root() in app/app.py.
+#
+#   That separate folder is where REAL student submissions and generated
+#   grade reports live. If you ever run `git init` in it (or clone it
+#   from somewhere), it will NOT automatically have the protections this
+#   app repo has.
+#
+# How to use:
+#   1. Copy this file into the root of your data-root folder.
+#   2. Rename it to exactly ".gitignore" (drop the ".example").
+#   3. Do this BEFORE you add any real student data.
+#
+# Why it matters (FERPA):
+#   Real student work is protected. It must never be committed to git or
+#   pushed to a remote that the school has not approved. The rules below
+#   make "ignore real student data" the default so a stray `git add .`
+#   can't leak it.
+# ---------------------------------------------------------------------
+
+# Ignore ALL student clones and generated grade reports. This is the
+# important line — it covers grading/<section>/<student>/... and the
+# class-report.csv / test_evaluation.md the grader writes.
+grading/
+
+# Python virtual environments and caches
+.venv/
+__pycache__/
+*.pyc
+
+# .NET build artifacts left behind by building student projects
+bin/
+obj/
+
+# Editor / OS noise
+.idea/
+.vscode/
+.DS_Store
+
+# ---------------------------------------------------------------------
+# OPTIONAL: keep ONE synthetic (fake) demo fixture under version control.
+# Only uncomment if you are 100% sure the folder contains made-up names,
+# not a real roster. The pattern below re-includes only a folder whose
+# name contains "sample" and ignores everything else under grading/.
+# ---------------------------------------------------------------------
+# !grading/
+# grading/*
+# !grading/*sample*/
+# !grading/*sample*/**

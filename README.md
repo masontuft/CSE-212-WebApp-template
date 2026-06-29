@@ -28,6 +28,10 @@ Set `dataRoot` (absolute path) in [`app/config.json`](app/config.json) to point 
 checkout holding the real student folders — no need to move the app. See `_resolve_repo_root()` in
 [`app/app.py`](app/app.py).
 
+> **If your data root is its own git repo:** it does *not* inherit this repo's `.gitignore`. Copy
+> [`data-root.gitignore.example`](data-root.gitignore.example) into that folder, rename it to
+> `.gitignore`, and do so **before** adding any real student data so it can't be committed by accident.
+
 ## Docs
 
 - **[CLAUDE.md](CLAUDE.md)** — auto-read by the Claude Code CLI; orients the AI agent and tells it to brief the developer on first open.
