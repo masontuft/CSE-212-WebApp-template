@@ -50,7 +50,9 @@ const CRIT_LABEL = {
 // Page-wide state (a few values many functions need to share).
 let CONFIG = null;              // the config.json from the server (sections + weeks)
 let STATUS = null;             // the last /api/status reply (holds the open week's rubric)
-const JOB = { id: null, since: 0, timer: null, student: null }; // the running/last action job
+// onFinish: an optional extra callback finishJob() runs on SUCCESS only (e.g. auto-opening the
+// grading agent's review panel) — null for every ordinary action, so their behavior is unchanged.
+const JOB = { id: null, since: 0, timer: null, student: null, onFinish: null };
 let selectedStudent = null;    // which student row is open (so we can keep it highlighted)
 
 /** The currently chosen week + section (read from the two dropdowns). */
@@ -85,6 +87,10 @@ async function init() {
   });
   $("act-sync").addEventListener("click", () => runAction("sync"));
   $("act-build").addEventListener("click", () => runAction("build"));
+  $("act-grade").addEventListener("click", runGrading);
+  $("agent-review-close").addEventListener("click", () => $("agent-review").classList.add("hidden"));
+  $("agent-approve").addEventListener("click", approveAgentReview);
+  $("agent-discard").addEventListener("click", discardAgentReview);
   // The Sync/Reset/Build buttons inside the drawer (event delegation: one listener for all of them).
   $("detail-body").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-act]");
@@ -181,6 +187,9 @@ function setActions(data) {
   // Sync works even before the folder exists (the first sync is the initial clone).
   $("act-sync").disabled = running;
   $("act-force").disabled = running || !buildable;
+  // Unlike Build, grading is meaningful for EVERY verification style (written weeks still have
+  // written/manual criteria to grade) — so this only checks the folder exists, not "buildable".
+  $("act-grade").disabled = running || !exists;
 }
 
 /** Show the little "nunit · 3 criteria · 40 pts" tag next to the title for the chosen week. */
@@ -436,10 +445,11 @@ async function showReport(kind) {
   panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-/** Hide both overlays (report viewer and detail drawer) — only one shows at a time. */
+/** Hide every overlay (report viewer, detail drawer, agent review panel) — only one shows at a time. */
 function hidePanels() {
   $("report").classList.add("hidden");
   $("detail").classList.add("hidden");
+  $("agent-review").classList.add("hidden");
   document.body.classList.remove("drawer-open");
 }
 
@@ -633,6 +643,61 @@ async function runAction(action) {
   attachJob(job);
 }
 
+/**
+ * Run the AI grading agent for the chosen week+section after a confirm dialog, then watch the job.
+ * Unlike Sync/Build, this never touches the real class-report.csv/test_evaluation.md directly — it
+ * writes PROPOSED files, so on success we auto-open the review panel (via JOB.onFinish) instead of
+ * just refreshing the table.
+ */
+async function runGrading() {
+  JOB.student = null;
+  const { week, roster } = currentSelection();
+  if (!confirm(
+    "Run the AI grading agent for every submission in this section?\n\n" +
+    "This calls Claude and may take a few minutes. It writes PROPOSED grades for you to review — " +
+    "it does not touch the real class-report.csv until you click Approve."
+  )) return;
+  let job;
+  try {
+    job = await postJSON("/api/agent/grade", { week, roster });
+  } catch (err) {
+    openConsole("Run grading", "error");
+    appendConsole([`Could not start: ${err.message}`]);
+    return;
+  }
+  JOB.onFinish = showAgentReview;
+  attachJob(job);
+}
+
+/** Fetch the grading agent's proposed output and show it in the review panel. */
+async function showAgentReview() {
+  const { week, roster } = currentSelection();
+  const data = await getJSON(
+    `/api/agent/review?week=${encodeURIComponent(week)}&roster=${encodeURIComponent(roster)}`
+  );
+  if (!data.exists) return;   // the job errored before writing anything — nothing to review
+  $("agent-review-csv").innerHTML = data.csv.exists ? csvToTable(data.csv.content) : `<p class="empty">Not generated.</p>`;
+  $("agent-review-md").innerHTML = data.md.exists ? renderMarkdown(data.md.content) : `<p class="empty">Not generated.</p>`;
+  hidePanels();
+  $("agent-review").classList.remove("hidden");
+}
+
+/** Approve the proposed grading output: it becomes the real class-report.csv/test_evaluation.md. */
+async function approveAgentReview() {
+  const { week, roster } = currentSelection();
+  await postJSON("/api/agent/approve", { week, roster });
+  $("agent-review").classList.add("hidden");
+  loadStatus();
+}
+
+/** Discard the proposed grading output — the real report files are left untouched. */
+async function discardAgentReview() {
+  const { week, roster } = currentSelection();
+  await postJSON("/api/agent/discard", { week, roster });
+  $("agent-review").classList.add("hidden");
+  loadStatus();
+}
+
 /** After a page reload, reconnect to a job that's still running on the server (so its output keeps streaming). */
 async function reattachJob() {
   let cur;
@@ -712,9 +777,14 @@ function finishJob(job) {
   setActions(STATUS || {});
   // Refresh the table so new evidence (run.out / test.out / freshly cloned repo) shows up.
   const reopen = JOB.student;
+  const onFinish = JOB.onFinish;
   JOB.student = null;
+  JOB.onFinish = null;
   loadStatus().then(() => {
     if (reopen) showStudent(reopen);   // re-open the student drawer if this was a per-student action
+    // Run any extra one-shot callback (e.g. auto-opening the grading agent's review panel), but
+    // only on success — a failed/stopped job has nothing to review.
+    if (onFinish && job.status === "done") onFinish();
   });
 }
 

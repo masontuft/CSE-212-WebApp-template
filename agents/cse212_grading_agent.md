@@ -56,7 +56,26 @@ The CSV is the entry-ready gradebook. The MD explains any flags or deductions so
 
 ---
 
+## Implementation note (real runtime, in `grading_pipeline/`)
+
+The actual runnable implementation lives in [`grading_pipeline/`](grading_pipeline/) (invoked as
+`python -m agents.grading_pipeline --week NN --roster slug`), built to this spec with two
+deliberate additions/deviations, both decided during the Phase 4 planning pass:
+
+- **The rubric is read from `app/rubrics.json`, never fetched live.** This spec's Step 1 says to
+  fetch the assignment URL and derive the rubric — the real implementation skips that: rubrics.json
+  is already this project's curated, versioned single source of truth for scoring (see CLAUDE.md), so
+  re-deriving it from a live web page on every run would add a network dependency and HTML-parsing
+  fragility for no benefit.
+- **A FERPA de-identification gate wraps grading.** Real student names never reach Claude — see
+  `grading_pipeline/mask.py`, `leak_check.py`, and `injection_scan.py`. Everything in this document
+  about *what* gets graded and *how it's scored* still applies exactly as written; the pipeline adds
+  *how student identity is protected* around it.
+
+---
+
 ## Key Files
 
 - `cse212_grading_agent.json` — system prompt, output template, validation
 - `cse212_grading_agent.md` — this file
+- `grading_pipeline/` — the actual runnable implementation of this spec (see the note above)

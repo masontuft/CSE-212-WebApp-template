@@ -42,6 +42,7 @@
         <label class="force-toggle" title="Re-run from scratch — deletes existing run.out / test.out first">
           <input type="checkbox" id="act-force" /> force
         </label>
+        <button class="btn btn-primary" id="act-grade" title="Run the AI grading agent for every submission in this section (writes proposed grades for you to review)">✨ Run grading</button>
       </span>
     </section>
 
@@ -91,6 +92,24 @@
         <button class="btn" id="report-close">Close</button>
       </div>
       <div id="report-body" class="md"></div>
+    </section>
+
+    {# The AI grading agent's staged output: a TA reviews the proposed grades/notes here before
+       they're allowed to overwrite the real class-report.csv / test_evaluation.md. #}
+    <section id="agent-review" class="report hidden">
+      <div class="report-head">
+        <h2>Proposed grading output — review before saving</h2>
+        <button class="btn" id="agent-review-close">Close</button>
+      </div>
+      <p class="hint">This is what the AI grading agent proposes. Nothing is saved until you Approve.</p>
+      <div class="subhead">Proposed class-report.csv</div>
+      <div id="agent-review-csv"></div>
+      <div class="subhead">Proposed test_evaluation.md</div>
+      <div id="agent-review-md" class="md"></div>
+      <div class="agent-review-actions">
+        <button class="btn btn-primary" id="agent-approve">Approve — save these grades</button>
+        <button class="btn" id="agent-discard">Discard proposed output</button>
+      </div>
     </section>
 {% endblock %}
 

@@ -16,3 +16,8 @@ obj/
 # Student submission clones + generated reports land here. NEVER commit real student data.
 # The synthetic demo fixture (grading/s26-prove-01-sample_roster) is force-added on purpose.
 grading/
+
+# The AI grading agent's transient masked-copy workspace + the private pseudonym map
+# (agents/grading_pipeline/). NEVER commit this — it exists only to keep real student names away
+# from the model, and its whole purpose is defeated if it ends up in git history.
+.agent-work/

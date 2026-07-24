@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "grading-dashboard",
+      "runtimeExecutable": ".venv/bin/python",
+      "runtimeArgs": ["app/app.py"],
+      "port": 5000,
+      "autoPort": true
+    }
+  ]
+}

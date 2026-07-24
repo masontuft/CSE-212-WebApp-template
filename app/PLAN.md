@@ -200,8 +200,12 @@ networked `git pull`/`clone` is still the user's to run (SSH-dependent).
       Refresh/Build/force + **per-student Re-pull/Clone/Build** (detail panel), streamed via
       `jobs.py` + polling; single-student rebuild verified on real W01 data. Remaining: full-class
       heavy-build acceptance run; surface stray build artifacts; Phases 4–5.
-- [ ] **Phase 4 — Grading agent button.** Run `cse212_grading_agent` via the Anthropic SDK and
-      show generated outputs for review before they're saved.
+- [x] **Phase 4 — Grading agent button.** ~~Run `cse212_grading_agent` via the Anthropic SDK and
+      show generated outputs for review before they're saved.~~ **Done** — "✨ Run grading" runs
+      [`agents/grading_pipeline/`](../agents/grading_pipeline/) as a background job and stages
+      `.proposed` reports for Approve/Discard review. Built with a FERPA de-identification gate
+      (mask → leak-check → grade-by-pseudonym → unmask) and a minor build-error auto-fix step. Full
+      write-up + what's verified vs. still untested: [`../ROADMAP.md`](../ROADMAP.md) Phase 4 section.
 - [ ] **Phase 5 — Cross-week overview + Canvas hand-off.** Whole-semester grid; export aligned
       with the Bookmarklets/Canvas step.
 - [x] **Reference — `NAMING.md`** (TODO.md #4, #3). Written at the **repo root** (`../NAMING.md`).

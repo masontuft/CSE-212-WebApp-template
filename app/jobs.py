@@ -89,7 +89,8 @@ class Job:
     A job is EITHER a script job (`script_path` + `args`) OR a command job (`argv`), never both.
     """
 
-    def __init__(self, action, label, cwd, *, script_path=None, args=None, argv=None, bash_exe="bash"):
+    def __init__(self, action, label, cwd, *, script_path=None, args=None, argv=None, bash_exe="bash",
+                 env=None):
         """Set up a new job record. Nothing runs yet — JobRunner starts it.
 
         action     a short code for what this is, e.g. "build" / "sync" (used by the UI).
@@ -98,6 +99,9 @@ class Job:
         script_path / args   set these for a bash-script job.
         argv       set this instead for a direct-command job (e.g. ["git", "pull"]).
         bash_exe   which bash to use for a script job.
+        env        extra environment variables to add on top of the normal ones (a dict), or None to
+                   just inherit the parent process's environment unchanged. Used by the AI grading
+                   agent to pass its API key to the subprocess without putting it in config.json.
         """
         self.id = uuid.uuid4().hex[:12]          # a random id the browser uses to poll this job
         self.action = action
@@ -107,6 +111,7 @@ class Job:
         self.args = list(args or [])
         self.argv = list(argv or [])
         self.bash_exe = bash_exe
+        self.env = dict(env) if env else None
         self.lines = []                          # every line printed so far
         self.status = "running"  # one of: running | done | error | stopped
         self.returncode = None                   # the program's exit code once it finishes
@@ -183,9 +188,14 @@ class JobRunner:
             Job(action, label, cwd, script_path=script_path, args=args, bash_exe=bash_exe)
         )
 
-    def start_command(self, action, label, argv, cwd):
-        """Start a direct-COMMAND job, e.g. git (no script, no bash). Returns the Job, or None if busy."""
-        return self._launch(Job(action, label, cwd, argv=argv))
+    def start_command(self, action, label, argv, cwd, env=None):
+        """Start a direct-COMMAND job, e.g. git (no script, no bash). Returns the Job, or None if busy.
+
+        env  extra environment variables (a dict) to add on top of the normal ones, or None to just
+             inherit the parent process's environment unchanged (the existing behavior — every
+             call site before the AI grading agent leaves this as None, so nothing else changes).
+        """
+        return self._launch(Job(action, label, cwd, argv=argv, env=env))
 
     def _launch(self, job):
         """Shared "actually begin a job" step for both start() and start_command().
@@ -270,6 +280,11 @@ class JobRunner:
                 popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
             else:
                 popen_kwargs["start_new_session"] = True
+            if job.env is not None:
+                # Merge ON TOP OF the normal environment (not replace it), so things like PATH still
+                # resolve — only used by the AI grading agent, to hand its subprocess an API key
+                # without ever writing that key to config.json.
+                popen_kwargs["env"] = {**os.environ, **job.env}
             proc = subprocess.Popen(
                 argv,
                 cwd=job.cwd,

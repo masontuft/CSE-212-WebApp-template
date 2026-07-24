@@ -1,4 +1,11 @@
 # Python packages this app needs. Install with:  pip install -r app/requirements.txt
-# Flask is the small web framework that runs the dashboard. That's the only dependency — everything
-# else (reading files, running scripts) uses Python's built-in library.
+# Flask is the small web framework that runs the dashboard.
 Flask>=3.0
+
+# The AI grading agent (agents/grading_pipeline/) calls Claude through Anthropic's official SDK.
+anthropic>=0.109
+
+# Needed to read .docx written-response documents for early weeks (W01-W03) whose rubric criteria
+# have a .docx responseDoc — later weeks use .md and don't need this, but it must be installed for
+# the agent to grade any week that does.
+python-docx>=1.1
