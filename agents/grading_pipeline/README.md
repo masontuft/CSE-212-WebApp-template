@@ -14,6 +14,25 @@ It grades one week+section and writes two **staged** files at the section-folder
 overwrite the real reports. It never writes the real `class-report.csv` / `test_evaluation.md`
 directly; the dashboard's Approve button does that rename.
 
+## Final-project weeks
+
+W11 scores Playlist1 (array/list), W12 scores Playlist2 (linked list), and W13 scores
+Playlist3 (BST/dictionary). Each uses the corresponding four categories from the
+final rubric: playlist 100, unit tests 50, performance tests 50, reflection 50.
+Each weekly total is 250. Other implementations provide context, not extra scored
+requirements. The final conclusion/recommendation is outside these weekly scores.
+
+```bash
+python -m agents.grading_pipeline --week 11 --roster <configured-roster-slug>
+```
+
+These weeks include nested C# source/test projects and root report.md as evidence.
+`final-project-feedback.md` supplies detailed feedback guidance, including verified
+strengths at full credit. No API call is needed just to inspect or edit that guidance.
+The app retains its existing masking and leak-check gate for configured providers;
+the raw chat skill in prove-solutions is a separate workflow. Review proposed files
+in the dashboard before approving grades.
+
 ## The FERPA idea in one paragraph
 
 Real student names must never reach the AI model. So before anything is sent to Claude, each

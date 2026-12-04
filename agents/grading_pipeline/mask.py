@@ -120,6 +120,21 @@ def mask_section(section_folder, mapping, rubric, work_root, evidence_name, over
             else:
                 shutil.copy2(src, dest / fname)
 
+        # Final projects span nested projects. Exclude generated files and links.
+        for pattern in rubric.get("evidencePatterns", []):
+            for src in real_dir.glob(pattern):
+                relative = src.relative_to(real_dir)
+                if any(part in {"bin", "obj", ".git"} for part in relative.parts):
+                    continue
+                # Check links inside the submission, allowing OS-level aliases
+                # such as macOS /var pointing to /private/var.
+                submission_paths = [real_dir / p for p in [relative, *relative.parents]]
+                if not src.is_file() or any(p.is_symlink() for p in submission_paths):
+                    continue
+                target = dest / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, target)
+
     # The PRIVATE map: pseudonym -> real identity. NEVER inside masked/, NEVER sent to Claude, and
     # deleted (by __main__.py) once assemble.py has unmasked the final scores.
     (work_root / "pseudonym-map.json").write_text(json.dumps(mapping, indent=2), encoding="utf-8")
@@ -135,7 +150,7 @@ def read_masked_files(student_masked_dir):
     if not student_masked_dir.is_dir():
         return {}
     out = {}
-    for f in sorted(student_masked_dir.iterdir()):
+    for f in sorted(student_masked_dir.rglob("*")):
         if f.is_file():
-            out[f.name] = f.read_text(encoding="utf-8", errors="replace")
+            out[f.relative_to(student_masked_dir).as_posix()] = f.read_text(encoding="utf-8", errors="replace")
     return out

@@ -152,6 +152,11 @@ def run(week, slug):
 
     print("Scoring judgment-needed criteria with Claude...", flush=True)
     judgment_criteria = [c for c in rubric.get("criteria", []) if c.get("type") in ("quality", "written", "manual")]
+    if rubric.get("feedbackProfile"):
+        instructions_path = Path(__file__).with_name("final-project-feedback.md")
+        instructions = instructions_path.read_text(encoding="utf-8")
+        # Attach trusted pipeline guidance separately from student evidence.
+        judgment_criteria = [dict(c, feedbackInstructions=instructions) for c in judgment_criteria]
     model = cfg.get("agentModel", "claude-sonnet-4-6")
     all_scores_by_pseudonym = {}
     for pseudonym in mapping:

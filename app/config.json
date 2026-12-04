@@ -65,7 +65,21 @@
     {
       "week": "10",
       "label": "W10 Prove",
-      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson10/prove"
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson10/prove"    },
+    {
+      "week": "11",
+      "label": "W11 Playlist1",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson11/prove"
+    },
+    {
+      "week": "12",
+      "label": "W12 Playlist2",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson12/prove"
+    },
+    {
+      "week": "13",
+      "label": "W13 Playlist3",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson13/prove"
     }
   ]
 }
