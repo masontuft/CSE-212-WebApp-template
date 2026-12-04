@@ -28,6 +28,8 @@ def name_fragments(roster):
     "DoeJane" -> {"DoeJane", "Doe", "Jane"}; "Hunter_Anderson" -> {"Hunter_Anderson", "Hunter",
     "Anderson"}. Splitting catches a real name appearing on its own, not just the whole folder name.
     Fragments shorter than 3 letters are skipped — they'd match too many unrelated words.
+    A GitHub value of "none" (case-insensitive) is a missing-username placeholder,
+    not an identifier. Folder names and their fragments are still checked normally.
 
     roster  the ordered roster list ([{"folder", "github"}, ...]).
     Returns: a sorted list of distinct fragments, longest first (so a scan reports the most specific
@@ -36,9 +38,11 @@ def name_fragments(roster):
     frags = set()
     for student in roster:
         folder = student["folder"]
-        github = student.get("github", "")
+        github = student.get("github", "").strip()
         frags.add(folder)
-        if github:
+        # Match the dashboard's exact placeholder rule, without ignoring real
+        # handles containing "none" or filtering any student's name fragments.
+        if github and github.casefold() != "none":
             frags.add(github)
         # Split "DoeJane" into "Doe"/"Jane" at each internal capital letter.
         frags.update(p for p in re.findall(r"[A-Z][a-z]*", folder) if len(p) >= 3)
