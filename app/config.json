@@ -65,7 +65,8 @@
     {
       "week": "10",
       "label": "W10 Prove",
-      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson10/prove"    },
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson10/prove"
+    },
     {
       "week": "11",
       "label": "W11 Playlist1",
@@ -80,6 +81,18 @@
       "week": "13",
       "label": "W13 Playlist3",
       "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson13/prove"
+    },
+    {
+      "week": "14",
+      "label": "Final project",
+      "lessonUrl": "https://byui-cse.github.io/cse212-csharp/lesson14/prove"
     }
-  ]
+  ],
+  "assignmentRepoBases": {
+    "11": "f26-final",
+    "12": "f26-final",
+    "13": "f26-final",
+    "14": "f26-final"
+  },
+  "finalProjectGradingDir": null
 }

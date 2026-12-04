@@ -1,4 +1,4 @@
-# W11–W13 playlist feedback
+# Final-project playlist feedback
 
 The criterion scope identifies the implementation being scored: W11 is Playlist1
 (array/list), W12 is Playlist2 (linked list), W13 is Playlist3 (BST/dictionary).
@@ -6,6 +6,10 @@ Each week uses only that implementation's four categories from the supplied fina
 rubric, totaling 250 points. Other implementations provide comparison context;
 do not deduct from this week for another implementation's missing work. Conclusions
 and Recommendation is a separate final-rubric category, outside these weekly scores.
+W14 is the full final: score all twelve playlist criteria plus Conclusions &
+Recommendation, totaling 850 points. For the conclusion, compare all implementations
+and assess whether the recommendation follows from evidence and tradeoffs. There is
+no required winning structure. Use only the conclusion criterion's listed ratings.
 
 For these criteria, replace the default one-sentence justification with thorough
 student-facing feedback for EVERY criterion, including full credit. Write in the

@@ -24,6 +24,16 @@
 {% block main %}
     <section id="banner" class="banner hidden"></section>
 
+    <section id="final-project-controls" class="toolbar hidden" aria-label="Final project selection">
+      <label for="final-project-week">Final project scope</label>
+      <select id="final-project-week">
+        <option value="14">Final — all playlists and recommendation (850 pts)</option>
+        <option value="11">W11 — Playlist1: array/list (250 pts)</option>
+        <option value="12">W12 — Playlist2: linked list (250 pts)</option>
+        <option value="13">W13 — Playlist3: BST/dictionary (250 pts)</option>
+      </select>
+    </section>
+
     <section class="cards" id="cards">
       <div class="card"><div class="card-label">Students</div><div class="card-value" id="c-students">—</div></div>
       <div class="card"><div class="card-label">Submitted</div><div class="card-value" id="c-submitted">—</div></div>

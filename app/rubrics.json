@@ -24,7 +24,7 @@
       "tests": "test.out test-name prefixes that prove this criterion (nunit weeks). null = not test-backed.",
       "consoleSection": "For console weeks: the header printed by the tester for this problem."
     },
-    "notes": "Proves W11-W14 are the final project (handled separately). W01-W03 use .docx response docs; W05 uses .md (see docx-to-md migration goal)."
+    "notes": "W11-W13 each score one playlist (250 points). W14 combines all playlist criteria and the conclusion/recommendation (850 points). W01-W03 use .docx response docs; W05 uses .md (see docx-to-md migration goal)."
   },
   "weeks": {
     "01": {
@@ -466,6 +466,258 @@
       ],
       "feedbackProfile": "final-project-v1",
       "playlist": "Playlist3"
+    },
+    "14": {
+      "label": "Final project",
+      "title": "W14 Final Project",
+      "verification": "nunit",
+      "responseDoc": null,
+      "total": 850,
+      "criteria": [
+        {
+          "id": "Array / List Playlist",
+          "label": "Array / List Playlist",
+          "type": "quality",
+          "points": [
+            100,
+            85,
+            50,
+            0
+          ],
+          "ratings": {
+            "0": "Playlist not implemented",
+            "50": "Feature incomplete or wrong data structure",
+            "85": "Feature does not fully implement the expected operations",
+            "100": "Playlist fully implements the expected operations"
+          },
+          "target": "Review only Playlist1 for this criterion. Use final-project feedback instructions.",
+          "tests": null
+        },
+        {
+          "id": "Array / List Unit Tests",
+          "label": "Array / List Unit Tests",
+          "type": "quality",
+          "points": [
+            50,
+            25,
+            0
+          ],
+          "ratings": {
+            "0": "No unit tests present",
+            "25": "Some operations tested",
+            "50": "All operations tested"
+          },
+          "target": "Review only Playlist1 for this criterion. Use final-project feedback instructions.",
+          "tests": null
+        },
+        {
+          "id": "Array / List Performance Tests",
+          "label": "Array / List Performance Tests",
+          "type": "quality",
+          "points": [
+            50,
+            25,
+            0
+          ],
+          "ratings": {
+            "0": "No performance tests present",
+            "25": "Some operations tested",
+            "50": "All operations tested"
+          },
+          "target": "Review only Playlist1 for this criterion. Use final-project feedback instructions.",
+          "tests": null
+        },
+        {
+          "id": "Array / List Reflection",
+          "label": "Array / List Reflection",
+          "type": "quality",
+          "points": [
+            50,
+            40,
+            20,
+            0
+          ],
+          "ratings": {
+            "0": "No reflection for this implementation",
+            "20": "Present but lacks implementation and performance discussion",
+            "40": "Describes some of implementation, performance, strengths and weaknesses",
+            "50": "Describes implementation, performance, strengths and weaknesses"
+          },
+          "target": "Review only Playlist1 for this criterion. Use final-project feedback instructions.",
+          "tests": null
+        },
+        {
+          "id": "Linked List Playlist",
+          "label": "Linked List Playlist",
+          "type": "quality",
+          "points": [
+            100,
+            85,
+            50,
+            0
+          ],
+          "ratings": {
+            "0": "Playlist not implemented",
+            "50": "Feature incomplete or wrong data structure",
+            "85": "Feature does not fully implement the expected operations",
+            "100": "Playlist fully implements the expected operations"
+          },
+          "target": "Review only Playlist2 for this criterion. Use final-project feedback instructions.",
+          "tests": null
+        },
+        {
+          "id": "Linked List Unit Tests",
+          "label": "Linked List Unit Tests",
+          "type": "quality",
+          "points": [
+            50,
+            25,
+            0
+          ],
+          "ratings": {
+            "0": "No unit tests present",
+            "25": "Some operations tested",
+            "50": "All operations tested"
+          },
+          "target": "Review only Playlist2 for this criterion. Use final-project feedback instructions.",
+          "tests": null
+        },
+        {
+          "id": "Linked List Performance Tests",
+          "label": "Linked List Performance Tests",
+          "type": "quality",
+          "points": [
+            50,
+            25,
+            0
+          ],
+          "ratings": {
+            "0": "No performance tests present",
+            "25": "Some operations tested",
+            "50": "All operations tested"
+          },
+          "target": "Review only Playlist2 for this criterion. Use final-project feedback instructions.",
+          "tests": null
+        },
+        {
+          "id": "Linked List Reflection",
+          "label": "Linked List Reflection",
+          "type": "quality",
+          "points": [
+            50,
+            40,
+            20,
+            0
+          ],
+          "ratings": {
+            "0": "No reflection for this implementation",
+            "20": "Present but lacks implementation and performance discussion",
+            "40": "Describes some of implementation, performance, strengths and weaknesses",
+            "50": "Describes implementation, performance, strengths and weaknesses"
+          },
+          "target": "Review only Playlist2 for this criterion. Use final-project feedback instructions.",
+          "tests": null
+        },
+        {
+          "id": "BST / Dictionary Playlist",
+          "label": "BST / Dictionary Playlist",
+          "type": "quality",
+          "points": [
+            100,
+            85,
+            50,
+            0
+          ],
+          "ratings": {
+            "0": "Playlist not implemented",
+            "50": "Feature incomplete or wrong data structure",
+            "85": "Feature does not fully implement the expected operations",
+            "100": "Playlist fully implements the expected operations"
+          },
+          "target": "Review only Playlist3 for this criterion. Use final-project feedback instructions.",
+          "tests": null
+        },
+        {
+          "id": "BST / Dictionary Unit Tests",
+          "label": "BST / Dictionary Unit Tests",
+          "type": "quality",
+          "points": [
+            50,
+            25,
+            0
+          ],
+          "ratings": {
+            "0": "No unit tests present",
+            "25": "Some operations tested",
+            "50": "All operations tested"
+          },
+          "target": "Review only Playlist3 for this criterion. Use final-project feedback instructions.",
+          "tests": null
+        },
+        {
+          "id": "BST / Dictionary Performance Tests",
+          "label": "BST / Dictionary Performance Tests",
+          "type": "quality",
+          "points": [
+            50,
+            25,
+            0
+          ],
+          "ratings": {
+            "0": "No performance tests present",
+            "25": "Some operations tested",
+            "50": "All operations tested"
+          },
+          "target": "Review only Playlist3 for this criterion. Use final-project feedback instructions.",
+          "tests": null
+        },
+        {
+          "id": "BST / Dictionary Reflection",
+          "label": "BST / Dictionary Reflection",
+          "type": "quality",
+          "points": [
+            50,
+            40,
+            20,
+            0
+          ],
+          "ratings": {
+            "0": "No reflection for this implementation",
+            "20": "Present but lacks implementation and performance discussion",
+            "40": "Describes some of implementation, performance, strengths and weaknesses",
+            "50": "Describes implementation, performance, strengths and weaknesses"
+          },
+          "target": "Review only Playlist3 for this criterion. Use final-project feedback instructions.",
+          "tests": null
+        },
+        {
+          "id": "Conclusions & Recommendation",
+          "label": "Conclusions & Recommendation",
+          "type": "quality",
+          "points": [
+            100,
+            93,
+            75,
+            50,
+            0
+          ],
+          "target": "Compare all three implementations and assess the evidence supporting the recommendation.",
+          "tests": null,
+          "ratings": {
+            "0": "No conclusion in report.md",
+            "50": "Discusses implementations without clear comparisons or recommendation",
+            "75": "Either conclusion or recommendation missing",
+            "93": "All implementations considered: conclusion and recommendation present",
+            "100": "Well reasoned: proves which data structure should be chosen using evidence"
+          }
+        }
+      ],
+      "evidencePatterns": [
+        "**/*.cs",
+        "**/*.csproj",
+        "report.md"
+      ],
+      "feedbackProfile": "final-project-v1"
     },
     "10": {
       "label": "W10 Prove",

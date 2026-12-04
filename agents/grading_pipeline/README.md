@@ -17,6 +17,27 @@ directly; the dashboard's Approve button does that rename.
 ## Final-project weeks
 
 W11 scores Playlist1 (array/list), W12 scores Playlist2 (linked list), and W13 scores
+Choose **Final project** in the dashboard's Week selector. A **Final project scope**
+dropdown appears in the main area: select W11, W12, W13, or **Final**. Final loads all
+13 rubric criteria (850 points), including all three playlists and the recommendation.
+Weekly scopes load their four criteria (250 points). Every action uses the selected
+scope, including grading and report review. W14 can also run from the command line:
+
+```bash
+python -m agents.grading_pipeline --week 14 --roster <configured-roster-slug>
+```
+
+Repository prefixes are configured in app/config.json using `assignmentRepoBases`
+for W11–W14 (currently `f26-final`). Cohort lookup and class/student Sync use that same
+prefix. All four scopes share `grading/<prefix>-<roster-slug>/` submissions.
+The final report stays at the cohort root; W11–W13 reports go under `.reviews/wNN/`
+so weekly grading cannot overwrite final grades. Existing legacy weekly folders
+still work when no custom prefix is set.
+
+If final submissions already live in another checkout, set `finalProjectGradingDir`
+to that checkout's absolute `grading` directory in app/config.json. This changes only
+final-project source lookup, while scripts and roster settings retain their own paths.
+
 Playlist3 (BST/dictionary). Each uses the corresponding four categories from the
 final rubric: playlist 100, unit tests 50, performance tests 50, reflection 50.
 Each weekly total is 250. Other implementations provide context, not extra scored

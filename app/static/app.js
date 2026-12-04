@@ -57,7 +57,8 @@ let selectedStudent = null;    // which student row is open (so we can keep it h
 
 /** The currently chosen week + section (read from the two dropdowns). */
 function currentSelection() {
-  return { week: $("week").value, roster: $("roster").value };
+  const week = $("week").value === "final" ? $("final-project-week").value : $("week").value;
+  return { week, roster: $("roster").value };
 }
 
 /** Set up the page once when it loads: fill the dropdowns, wire up clicks, draw the first table. */
@@ -68,13 +69,31 @@ async function init() {
     .map((r) => `<option value="${r.slug}">${r.label}</option>`)
     .join("");
   const weekSel = $("week");
-  weekSel.innerHTML = CONFIG.weeks.map((w) => `<option value="${w.week}">${w.label}</option>`).join("");
+  // Final-project weeks share one top-level entry; choose their scope in the page body.
+  const ordinaryWeeks = CONFIG.weeks.filter((w) => !["11", "12", "13", "14"].includes(w.week));
+  weekSel.innerHTML = ordinaryWeeks.map((w) => `<option value="${w.week}">${w.label}</option>`).join("");
+  const finalWeeks = CONFIG.weeks.filter((w) => ["11", "12", "13", "14"].includes(w.week));
+  if (finalWeeks.length) {
+    weekSel.add(new Option("Final project", "final"));
+    for (const option of Array.from($("final-project-week").options)) {
+      option.disabled = !finalWeeks.some((w) => w.week === option.value);
+    }
+    $("final-project-week").value = finalWeeks.some((w) => w.week === "14") ? "14" : finalWeeks[0].week;
+  }
   // Default to the first week (Prove 01) on load.
-  if (CONFIG.weeks.length) weekSel.value = CONFIG.weeks[0].week;
+  if (ordinaryWeeks.length) weekSel.value = ordinaryWeeks[0].week;
+  else if (finalWeeks.length) weekSel.value = "final";
+  $("final-project-controls").classList.toggle("hidden", weekSel.value !== "final");
 
   // --- Wire up every button/control to its handler. ---
   $("roster").addEventListener("change", loadStatus);
-  weekSel.addEventListener("change", loadStatus);
+  weekSel.addEventListener("change", () => {
+    $("final-project-controls").classList.toggle("hidden", weekSel.value !== "final");
+    loadStatus();
+  });
+  $("final-project-week").addEventListener("change", () => {
+    loadStatus();
+  });
   $("refresh").addEventListener("click", loadStatus);
   $("view-csv").addEventListener("click", () => showReport("csv"));
   $("view-md").addEventListener("click", () => showReport("md"));
@@ -130,6 +149,7 @@ async function loadStatus() {
   // Reset the page to a clean state before we draw the new data.
   $("roster-head").innerHTML = "";
   $("report").classList.add("hidden");
+  $("agent-review").classList.add("hidden");
   $("detail").classList.add("hidden");
   $("legend").classList.add("hidden");
   document.body.classList.remove("drawer-open");
@@ -190,6 +210,9 @@ function setActions(data) {
   // Unlike Build, grading is meaningful for EVERY verification style (written weeks still have
   // written/manual criteria to grade) — so this only checks the folder exists, not "buildable".
   $("act-grade").disabled = running || !exists;
+  $("final-project-week").disabled = running;
+  $("week").disabled = running;
+  $("roster").disabled = running;
 }
 
 /** Show the little "nunit · 3 criteria · 40 pts" tag next to the title for the chosen week. */

@@ -223,7 +223,23 @@ def week_folder(cfg, week, slug):
 
     The name is built from the semester prefix, the week, and the roster slug — see NAMING.md.
     """
-    return grading_dir(cfg) / f"{cfg['semesterPrefix']}-prove-{week}-{slug}"
+    root = grading_dir(cfg)
+    if week in {"11", "12", "13", "14"} and cfg.get("finalProjectGradingDir"):
+        root = Path(cfg["finalProjectGradingDir"]).expanduser()
+    return root / f"{assignment_repo_base(cfg, week)}-{slug}"
+def assignment_repo_base(cfg, week):
+    """Return the configured GitHub assignment prefix, with the normal weekly fallback."""
+    return cfg.get("assignmentRepoBases", {}).get(week) or f"{cfg['semesterPrefix']}-prove-{week}"
+
+
+def report_folder(cfg, week, slug):
+    """Keep weekly reviews separate when final-project scopes share one source cohort."""
+    folder = week_folder(cfg, week, slug)
+    if week in {"11", "12", "13"} and cfg.get("assignmentRepoBases", {}).get(week):
+        return folder / ".reviews" / f"w{week}"
+    return folder
+
+
 
 
 def evidence_path(stu_dir, verification):
@@ -536,11 +552,12 @@ def api_status():
             {"exists": False, "folder": folder.name, "students": [], "summary": {}, "rubric": meta}
         )
 
-    report = load_report(folder)   # recorded grades (may be empty if not graded yet)
+    reports = report_folder(cfg, week, slug)
+    report = load_report(reports)   # recorded grades for the selected scope
     students = []
     # Go through each student subfolder in alphabetical order.
     for entry in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
-        if not entry.is_dir():
+        if not entry.is_dir() or entry.name.startswith("."):
             continue                # skip the report files sitting in the section folder
         record = scan_student(entry, rubric)
         rep = report.get(entry.name)
@@ -570,8 +587,8 @@ def api_status():
             "rubric": meta,
             "summary": summary,
             "students": students,
-            "hasReport": (folder / "class-report.csv").exists(),
-            "hasEvaluation": (folder / "test_evaluation.md").exists(),
+            "hasReport": (reports / "class-report.csv").exists(),
+            "hasEvaluation": (reports / "test_evaluation.md").exists(),
         }
     )
 
@@ -604,7 +621,7 @@ def api_student():
 
     scan = scan_student(stu_dir, rubric)
     scan["name"] = name
-    report = load_report(folder).get(name)
+    report = load_report(report_folder(cfg, week, slug)).get(name)
     criteria = build_criteria(
         rubric, scan.pop("results"), scan["hasEvidence"], report["items"] if report else None
     )
@@ -624,7 +641,7 @@ def api_student():
             "reviewFlags": student_review_flags(
                 report is not None, report["total"] if report else None, scan["state"], criteria
             ),
-            "evaluation": extract_eval_section(folder, name),
+            "evaluation": extract_eval_section(report_folder(cfg, week, slug), name),
             "evidence": evidence_text,
             "evidenceName": evidence.name,
         }
@@ -649,7 +666,7 @@ def api_report():
     folder = week_folder(cfg, week, slug)
     # kind "csv" -> the gradebook; anything else -> the markdown notes.
     fname = "class-report.csv" if kind == "csv" else "test_evaluation.md"
-    path = folder / fname
+    path = report_folder(cfg, week, slug) / fname
     if not path.exists():
         return jsonify({"exists": False, "name": fname})
     return jsonify(
@@ -1250,7 +1267,7 @@ def api_run():
         return err(f"No grading folder for this selection ({folder.name}). Sync submissions first.", 400)
 
     # Scripts find/cd relative to the repo root; pass a forward-slash relative path.
-    rel_folder = f"{cfg.get('gradingDir', 'grading')}/{folder.name}"
+    rel_folder = folder.as_posix()
 
     if action == "sync":
         script, label = SYNC_SCRIPT, "Sync"
@@ -1258,7 +1275,7 @@ def api_run():
         if not roster:
             return err("Unknown roster.", 400)
         roster_csv_rel = f"{cfg.get('rostersDir', 'rosters')}/{roster['csv']}"
-        repo_base = f"{cfg['semesterPrefix']}-prove-{week}"
+        repo_base = assignment_repo_base(cfg, week)
         extra = [roster_csv_rel, cfg["org"], repo_base]
     else:
         verification = (week_rubric(week) or {}).get("verification", "nunit")
@@ -1309,13 +1326,13 @@ def api_student_action():
         github = load_roster_github(cfg, slug).get(name)
         if not github:
             return err(f"{name} isn't in the roster CSV — can't derive their repo.", 400)
-        url = f"git@github.com:{cfg['org']}/{cfg['semesterPrefix']}-prove-{week}-{github}.git"
+        url = f"git@github.com:{cfg['org']}/{assignment_repo_base(cfg, week)}-{github}.git"
         if not (scripts_dir(cfg) / "syncOne.sh").exists():
             return err("Script not found: syncOne.sh", 500)
         bash_exe = resolve_bash(cfg)
         if not bash_is_usable(bash_exe):
             return err("Git Bash not found — install Git for Windows or set bashPath in config.json.", 400)
-        rel_stu = f"{cfg.get('gradingDir', 'grading')}/{folder.name}/{name}"
+        rel_stu = stu_dir.as_posix()
         job = RUNNER.start(
             "sync", f"Sync · {name}", scripts_dir(cfg) / "syncOne.sh", [rel_stu, url], REPO_ROOT, bash_exe
         )
@@ -1330,7 +1347,7 @@ def api_student_action():
             return err("Invalid student folder.", 400)
         if RUNNER.is_busy():
             return err("A job is already running. Wait for it to finish or stop it.", 409)
-        url = f"git@github.com:{cfg['org']}/{cfg['semesterPrefix']}-prove-{week}-{github}.git"
+        url = f"git@github.com:{cfg['org']}/{assignment_repo_base(cfg, week)}-{github}.git"
         try:
             force_rmtree(target)
         except OSError as exc:
@@ -1353,7 +1370,7 @@ def api_student_action():
             return err("Git Bash not found — install Git for Windows or set bashPath in config.json.", 400)
         # The single-solution script takes the student dir directly; `force` deletes any existing
         # evidence and rebuilds, otherwise it skips a student that already has output.
-        rel_stu = f"{cfg.get('gradingDir', 'grading')}/{folder.name}/{name}"
+        rel_stu = stu_dir.as_posix()
         args = [rel_stu, *(["force"] if force else [])]
         job = RUNNER.start(
             "build", f"Build · {name}", scripts_dir(cfg) / script, args, REPO_ROOT, bash_exe
@@ -1428,7 +1445,7 @@ def api_agent_review():
         abort(400, "week and roster are required")
     if not valid_selection(cfg, week, slug):
         abort(400, "Unknown week or roster.")
-    folder = week_folder(cfg, week, slug)
+    folder = report_folder(cfg, week, slug)
 
     def _read(name):
         """Read one file in this section folder as {exists, name, content?} for the review panel."""
@@ -1457,7 +1474,7 @@ def api_agent_approve():
     slug = data.get("roster")
     if not valid_selection(cfg, week, slug):
         return err("Invalid week or roster.", 400)
-    folder = week_folder(cfg, week, slug)
+    folder = report_folder(cfg, week, slug)
     proposed_csv = folder / PROPOSED_CSV_NAME
     proposed_md = folder / PROPOSED_MD_NAME
     if not proposed_csv.exists() or not proposed_md.exists():
@@ -1476,7 +1493,7 @@ def api_agent_discard():
     slug = data.get("roster")
     if not valid_selection(cfg, week, slug):
         return err("Invalid week or roster.", 400)
-    folder = week_folder(cfg, week, slug)
+    folder = report_folder(cfg, week, slug)
     (folder / PROPOSED_CSV_NAME).unlink(missing_ok=True)
     (folder / PROPOSED_MD_NAME).unlink(missing_ok=True)
     return jsonify({"discarded": True})

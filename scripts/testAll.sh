@@ -61,7 +61,7 @@ function testProgram {
 counter=0
 export -f testProgram
 # Loop over each student folder (the immediate subfolders of the grading folder).
-for D in `find ${dir} -maxdepth 1 -mindepth 1 -type d`
+for D in `find ${dir} -maxdepth 1 -mindepth 1 -type d ! -name '.*'`
 do
   # Run up to 2 students at a time (background `&`) under a timeout, then wait. The timeout kills a
   # hanging test so one bad submission can't block the whole section.

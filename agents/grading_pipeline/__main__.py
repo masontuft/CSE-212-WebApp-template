@@ -51,7 +51,7 @@ def _run_autofix_stage(students, section_folder, verification, cfg):
     bash_exe = dashboard.resolve_bash(cfg)
     script_name = "runOne.sh" if verification == "console" else "testOne.sh"
     test_one_script = dashboard.scripts_dir(cfg) / script_name
-    work_root = dashboard.REPO_ROOT / ".agent-work" / section_folder.name / "autofix"
+    work_root = dashboard.REPO_ROOT / ".agent-work" / f"{section_folder.name}-w{week}" / "autofix"
 
     for student in students:
         stu_dir = section_folder / student["folder"]
@@ -101,7 +101,7 @@ def run(week, slug):
     verification = rubric.get("verification", "nunit")
     evidence_name = "run.out" if verification == "console" else "test.out"
 
-    work_root = dashboard.REPO_ROOT / ".agent-work" / section_folder.name
+    work_root = dashboard.REPO_ROOT / ".agent-work" / f"{section_folder.name}-w{week}"
     shutil.rmtree(work_root, ignore_errors=True)
     work_root.mkdir(parents=True, exist_ok=True)
 
@@ -182,7 +182,9 @@ def run(week, slug):
     md_text = assemble.build_evaluation_md(
         rubric.get("title") or rubric.get("label", ""), rubric, scores_by_name, extra_comment_by_name,
     )
-    csv_path, md_path = assemble.write_proposed_files(section_folder, csv_text, md_text)
+    reports = dashboard.report_folder(cfg, week, slug)
+    reports.mkdir(parents=True, exist_ok=True)
+    csv_path, md_path = assemble.write_proposed_files(reports, csv_text, md_text)
     print(f"Wrote {csv_path.name} and {md_path.name}.", flush=True)
 
     shutil.rmtree(work_root, ignore_errors=True)
